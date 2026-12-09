@@ -79,6 +79,9 @@ a{color:var(--link)}
 .item{display:flex;align-items:center;gap:12px;background:var(--surface);border-radius:14px;padding:10px 12px;box-shadow:var(--shadow)}
 .item .main{flex:1;min-width:0;background:none;border:0;text-align:start;padding:4px 0;color:var(--ink)}
 .item .t{font-size:17px;font-weight:700;overflow-wrap:anywhere}
+.item .tcol{flex:1;min-width:0}
+.item .tcol .main{display:block;width:100%}
+.tchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 .tick{flex:none;width:36px;height:36px;border-radius:50%;border:2.5px solid #9AA3AE;background:transparent;color:#fff;display:flex;align-items:center;justify-content:center;padding:0}
 .tick.p{border-color:var(--accent)}.tick.d{border-color:#2E9E5B;background:#2E9E5B}
 .amt{font-size:18px;font-weight:800;flex:none}
