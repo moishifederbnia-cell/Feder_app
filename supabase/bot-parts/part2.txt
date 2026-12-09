@@ -18,6 +18,7 @@
         group_by: { type: "string", enum: ["vendor", "pay", "none"], description: "expense_summary grouping" },
         period: { type: "string", enum: ["week", "month", "all"], description: "expense_summary period" },
         address: { type: "string" }, client_name: { type: "string" },
+        confirm_text: { type: "string", description: "For every action that saves/changes/sends something (not list_*/summary/chat): ONE short Hebrew sentence (or 2-3 short lines) describing EXACTLY what you are about to do, with the key details: project, amount, vendor, person, date, time. The user reads it and approves before anything is executed." },
         reply: { type: "string", description: "For action=chat: short answer or a question asking for the missing detail" },
         sched_updates: {
           type: "array", description: "update_sched: rows of the weekly gantt (Amit's format) to update. Identify by the row's words (גבס, ריצוף מדרגות...)",
@@ -43,6 +44,8 @@ function systemPrompt(c: Ctx, projects: any[]) {
 פרויקטים: ${projects.map((p) => p.name).join(" | ") || "(אין)"}.
 אנשי צוות: ${team || "(אין)"}.
 project_name חייב להיות אחד מהשמות ברשימה בדיוק, או ריק אם לא ברור. בחר פעולה אחת בלבד.
+בכל פעולה ששומרת/משנה/שולחת משהו מלא confirm_text: משפט קצר בעברית שמתאר בדיוק מה תעשה (הפרויקט, הסכום, השם, התאריך). המשתמש יאשר לפני הביצוע.
+אם ההודעה האחרונה שלך אמרה "עוד לא ביצעתי" או "עוד לא שמרתי", עדיין לא נשמר כלום, ותשובת המשתמש היא תיקון לטיוטה: החזר את הפעולה השלמה והמתוקנת (לא edit_*), עם כל הפרטים של הטיוטה המקורית ובתוספת התיקון.
 מוצגות לפניך ההודעות האחרונות בשיחה (עד 10 דקות). אם המשתמש מתקן או משלים ('לא, התכוונתי...', 'זה לא לנוף', 'תשנה ל...', 'תוסיף שעה', 'ביטלתי'), התייחס להוראה הקודמת ופעל עליה: אם משהו כבר נשמר, השתמש ב-edit_task / edit_expense / delete_* עם title או vendor מזהים מההודעה הקודמת (project_name = הפרויקט הנוכחי של הפריט לזיהוי, new_project_name = הפרויקט החדש). אם ההוראה הקודמת לא בוצעה כי חסר פרט, השלם אותה כעת. אל תשחזר פעולה שכבר נשמרה.`;
   if (c.role === "worker") {
     return `אתה עוזר בוואטסאפ של חברת בנייה (פדר בניה) שמדבר עם פועל שטח בשם ${c.name || "הפועל"}. הוא כותב בערבית או בעברית.
@@ -139,6 +142,7 @@ const strOrNull = (v: any) => { const t = String(v == null ? "" : v).trim(); ret
 
 async function execPending(p: any, c: Ctx): Promise<string> {
   if (p.kind === "tasks_draft") return await execTaskDraft(p, c);
+  if (p.kind === "act_draft") return await handleAI(c, p.text || "", null, false, p.mediaPath || null, p.a);
   if (p.kind === "delete_tasks") {
     const { error } = await db.from("tasks").delete().in("id", p.ids);
     return error ? "לא הצלחתי למחוק." : `נמחק ✓ ${p.label}`;
@@ -188,10 +192,16 @@ async function findTasks(hint: string, proj: any | null, done: boolean) {
 }
 
 // ---------- main action handler ----------
-async function handleAI(c: Ctx, text: string, media: { buf: Uint8Array; mime: string } | null, isVideo: boolean, mediaPath: string | null): Promise<string> {
+async function handleAI(c: Ctx, text: string, media: { buf: Uint8Array; mime: string } | null, isVideo: boolean, mediaPath: string | null, pre?: any): Promise<string> {
   const { data: pr } = await db.from("projects").select("id,name,status");
   const P = pr || [];
-  const a = await aiParse(c, text, media, isVideo, P);
+  const a = pre || await aiParse(c, text, media, isVideo, P);
+  if (!pre && c.role === "staff" && CONFIRM_ACTIONS.includes(a.action) && !(a.action === "add_task" && Array.isArray(a.tasks) && a.tasks.length >= 2) && !(a.action === "add_task" && !matchProject(a.project_name, text, P) && !(Array.isArray(a.tasks) && a.tasks.some((x: any) => x.project_name)))) {
+    try {
+      await savePending(c.from, { kind: "act_draft", a, text, mediaPath: mediaPath || null });
+      return "עוד לא ביצעתי. הבנתי:\n" + (String(a.confirm_text || "").trim() || "פעולה: " + a.action) + "\n\nנכון? כתוב *כן* לביצוע. אפשר גם לתקן בשיחה רגילה, או *בטל*.";
+    } catch (_e) { /* fall back to executing */ }
+  }
   if (c.role === "worker" && !WORKER_ACTIONS.includes(a.action)) return "هذا غير متاح لك";
   const proj = matchProject(a.project_name, text, P);
   const pNames: Record<string, string> = {}; P.forEach((p: any) => (pNames[p.id] = p.name));

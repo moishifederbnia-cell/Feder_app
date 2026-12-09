@@ -200,6 +200,8 @@ const STAFF_ACTIONS = [
   "add_event", "list_events", "add_gantt", "update_gantt", "delete_gantt", "list_gantt",
   "update_sched", "request_plans", "ask_client", "send_open_items", "chat",
 ];
+// actions that save/send something: shown to the user for approval first (edit/delete ones already ask on their own)
+const CONFIRM_ACTIONS = ["add_task", "complete_task", "reopen_task", "add_expense", "create_project", "set_project_status", "add_supplier", "link_supplier", "add_order", "update_order", "add_doc", "add_supplier_doc", "add_event", "add_gantt", "update_gantt", "update_sched", "request_plans", "ask_client", "send_open_items"];
 const WORKER_ACTIONS = ["list_tasks", "complete_task", "reopen_task", "add_doc", "chat"];
 
 function actTool(actions: string[]) {
