@@ -1,0 +1,181 @@
+
+// ---------- batch of tasks: show a summary and ask before saving; conversational corrections ----------
+async function aiTool(system: string, userText: string, tool: any): Promise<any> {
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": AI_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 3000, system, tools: [tool], tool_choice: { type: "tool", name: tool.name }, messages: [{ role: "user", content: userText }] }),
+  });
+  if (!res.ok) throw new Error("ai " + res.status);
+  const j = await res.json();
+  const tu = (j.content || []).find((x: any) => x.type === "tool_use");
+  if (!tu) throw new Error("no tool use");
+  return tu.input;
+}
+function taskItemSchema() {
+  const s = JSON.parse(JSON.stringify((actTool(STAFF_ACTIONS).input_schema.properties as any).tasks.items));
+  s.properties.project_name = { type: "string", description: "Project name exactly as in the list, or empty if unknown" };
+  return s;
+}
+function normDraftItem(it: any, defProj: any, P: any[], c: Ctx) {
+  const ip = it.project_name ? (matchProject(String(it.project_name), "", P) || defProj) : defProj;
+  const mems: any[] = [];
+  for (const nm of [...(Array.isArray(it.assignees) ? it.assignees : []), it.assignee].filter(Boolean)) { const mm = matchMember(String(nm), c.team); if (mm && !mems.some((x) => x.id === mm.id)) mems.push(mm); }
+  return {
+    title: String(it.title || "").trim(), title_ar: it.title_ar || null,
+    due: DATE_RE.test(it.due || "") ? it.due : null, assignees: mems.map((x) => x.name),
+    time: TIME_RE.test(it.time || "") ? it.time : "", area: String(it.area || "").trim() || "כללי",
+    meeting: !!it.meeting, decision: !!it.decision, project_name: ip ? ip.name : "",
+  };
+}
+function showDraft(items: any[]): string {
+  const projs = Array.from(new Set(items.map((x) => x.project_name || "")));
+  const one = projs.length === 1 && projs[0] ? projs[0] : "";
+  const lines = items.map((x, i) => `${i + 1}. ${x.title}${x.assignees.length ? " ← " + x.assignees.join(", ") : ""}${x.due ? " (עד " + fmtD(x.due) + ")" : ""}${x.time ? " ⏰ " + x.time : ""}${one ? "" : " [" + (x.project_name || "❓ איזה פרויקט?") + "]"}`);
+  return `הבנתי ${items.length} משימות${one ? ' בפרויקט "' + one + '"' : ""}. עוד לא שמרתי:\n` + lines.join("\n") +
+    `\n\nלשמור? כתוב *כן*.\nאפשר גם לתקן בשיחה רגילה, למשל: "במשימה 3 תשנה ל...", "כולן לפרויקט ...", "תמחק את 5", "תוסיף משימה...". לביטול: *בטל*.`;
+}
+async function makeTaskDraft(c: Ctx, a: any, rawItems: any[], proj: any, P: any[], mediaPath: string | null): Promise<string> {
+  const items = rawItems.map((x) => normDraftItem({ ...x, decision: x.decision || a.decision, area: x.area || a.area }, proj, P, c)).filter((x) => x.title);
+  if (!items.length) return "מה המשימות?";
+  await savePending(c.from, { kind: "tasks_draft", items, remind: a.remind_minutes ?? null, mediaPath: mediaPath || null });
+  return showDraft(items);
+}
+async function mkTimedT(title: string, date: string, timeIn: string, projId: string | null, remindIn: any, cal: boolean, extraUsers: string[], taskId: string): Promise<string> {
+  const time = timeIn.padStart(5, "0");
+  const startIso = ilToUtc(date, time);
+  if (cal) {
+    const id = crypto.randomUUID();
+    const { error } = await db.from("events").insert({ id, title, start_at: startIso, end_at: new Date(Date.parse(startIso) + 3600000).toISOString(), all_day: false, project_id: projId, location: null, notes: null });
+    if (error) return "";
+    await db.from("tasks").update({ event_id: id, kind: "פגישה" }).eq("id", taskId);
+  }
+  const rm = remindIn === undefined || remindIn === null ? 30 : Number(remindIn);
+  const label = cal ? " 📅 ביומן " + time : " ⏰ " + time;
+  if (rm >= 0) {
+    const when = new Date(Date.parse(startIso) - rm * 60000);
+    if (when.getTime() > Date.now()) {
+      const ids = Array.from(new Set([...(await adminIds()), ...extraUsers.filter(Boolean)]));
+      if (ids.length) await db.from("reminders").insert(ids.map((u: string) => ({ user_id: u, ref: "task:" + taskId + ":" + u.slice(0, 6), title, body: "בשעה " + time, remind_at: when.toISOString() })));
+      return label + " · תזכורת " + (rm ? rm + " דק' לפני" : "בזמן");
+    }
+  }
+  return label;
+}
+async function execTaskDraft(p: any, c: Ctx): Promise<string> {
+  const { data: pr } = await db.from("projects").select("id,name,status");
+  const P = pr || [];
+  const items: any[] = p.items || [];
+  const missing = items.map((x, i) => (matchProject(x.project_name, "", P) && x.project_name ? -1 : i + 1)).filter((i) => i > 0);
+  if (missing.length) {
+    await savePending(c.from, p);
+    return "עוד לא שמרתי. חסר פרויקט למשימות: " + missing.join(", ") + ". כתוב למשל \"כולן לפרויקט ...\" (" + P.map((x: any) => x.name).join(", ") + ").";
+  }
+  const out: string[] = [], saved: any[] = [];
+  const projNames = new Set<string>();
+  let first = true;
+  for (const it of items) {
+    const ip = matchProject(it.project_name, "", P);
+    const mems = (it.assignees || []).map((n: string) => matchMember(n, c.team)).filter(Boolean);
+    const due = it.due && DATE_RE.test(it.due) ? it.due : null;
+    const hasT = TIME_RE.test(it.time || "") && !!due;
+    const tid = crypto.randomUUID();
+    const row: any = { id: tid, project_id: ip.id, title: it.title, title_ar: it.title_ar || null, due, status: it.decision ? "ממתין להחלטה" : "לביצוע", assignee_id: mems[0] ? mems[0].id : null, assignee_ids: mems.map((x: any) => x.id), area: it.area || "כללי" };
+    if (hasT) row.due_time = it.time.padStart(5, "0");
+    if (p.mediaPath && first) row.photo = p.mediaPath;
+    let ins = await db.from("tasks").insert(row);
+    if (ins.error) { delete row.assignee_ids; ins = await db.from("tasks").insert(row); }
+    if (ins.error) { delete row.due_time; delete row.photo; delete row.area; ins = await db.from("tasks").insert(row); }
+    if (ins.error) { out.push("✗ " + it.title); continue; }
+    first = false; projNames.add(ip.name); saved.push({ id: tid, title: it.title });
+    let ev = "";
+    if (hasT) ev = await mkTimedT(it.title, due as string, it.time, ip.id, p.remind, !!it.meeting, mems.map((x: any) => x.user_id || ""), tid);
+    out.push(`• ${it.title}${mems.length ? " ← " + mems.map((x: any) => x.name).join(", ") : ""}${due ? " (עד " + fmtD(due) + ")" : ""}${ev}${projNames.size > 1 || new Set(items.map((x) => x.project_name)).size > 1 ? " [" + ip.name + "]" : ""}`);
+    for (const mm of mems) await notifyAssignee(mm.id, it.title, it.title_ar || null, ip.name, c);
+  }
+  if (saved.length) { try { await db.from("bot_pending").upsert({ phone: "last:" + c.from, payload: { kind: "last", ids: saved, t: Date.now() }, created_at: new Date().toISOString() }); } catch (_e) { /* best-effort */ } }
+  const n = out.filter((x) => x.startsWith("•")).length;
+  const head = projNames.size === 1 ? `נשמר ✓ ב"${Array.from(projNames)[0]}" (${n} משימות):` : `נשמר ✓ (${n} משימות):`;
+  return head + "\n" + out.join("\n");
+}
+function draftSystem(c: Ctx, P: any[]) {
+  const d = il();
+  return `היום: ${ymd(d)} (יום ${["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"][d.getDay()]}), שעון ישראל. פרויקטים: ${P.map((p) => p.name).join(" | ")}. אנשי צוות: ${c.team.map((m) => m.name).join(" | ")}.\n`;
+}
+// the user answers a draft that waits for approval
+async function reviseDraft(c: Ctx, p: any, text: string, P: any[]): Promise<{ out: string | null }> {
+  const tool = { name: "draft", description: "Decide what the user wants to do with the pending task draft.", input_schema: { type: "object", properties: {
+    decision: { type: "string", enum: ["confirm", "cancel", "revise", "other"], description: "confirm = approves saving as is; cancel = drop the draft; revise = changes/adds/removes tasks or changes project/assignee/date; other = a message unrelated to the draft (a new request)" },
+    tasks: { type: "array", items: taskItemSchema(), description: "For revise: the COMPLETE updated list (unchanged tasks too, in order). Removed tasks are omitted. Keep project_name of every task." },
+  }, required: ["decision"] } };
+  const sys = draftSystem(c, P) + "יש טיוטת משימות שממתינה לאישור המשתמש. קרא את הודעתו והחלט. 'כולן/כל המשימות' = כל המשימות ברשימה. מספרי משימות מתייחסים למספור בטיוטה. כשמשנים את נוסח משימה, עדכן גם title_ar בערבית.";
+  const draftTxt = (p.items || []).map((x: any, i: number) => `${i + 1}. ` + JSON.stringify(x)).join("\n");
+  const r = await aiTool(sys, "טיוטה:\n" + draftTxt + "\n\nהודעת המשתמש: " + text, tool);
+  if (r.decision === "confirm") { const tk = await takePending(c.from); return { out: tk ? await execPending(tk, c) : "אין פעולה שממתינה לאישור." }; }
+  if (r.decision === "cancel") { await db.from("bot_pending").delete().eq("phone", c.from); return { out: "בוטל. שום דבר לא נשמר." }; }
+  if (r.decision === "revise") {
+    const items = (Array.isArray(r.tasks) ? r.tasks : []).map((x: any) => normDraftItem(x, null, P, c)).filter((x: any) => x.title);
+    if (!items.length) { await db.from("bot_pending").delete().eq("phone", c.from); return { out: "הרשימה התרוקנה, בוטל." }; }
+    await savePending(c.from, { ...p, items });
+    return { out: "עדכנתי.\n\n" + showDraft(items) };
+  }
+  await db.from("bot_pending").delete().eq("phone", c.from);
+  return { out: null };
+}
+
+// ---------- edit the tasks that were just saved ("the last 12 I sent, change the third...") ----------
+const LAST_RE = /האחרונ|ששמרת|שהוספת|שהכנסת|שרשמת|שנשמרו|הקודמ|(^|\s)(ב|ל)?(משימה|משימות)\s*(מספר\s*)?\d|(ה)?(ראשונה|שנייה|שניה|שלישית|רביעית|חמישית|שישית|שביעית|שמינית|תשיעית|עשירית)|כולן|כולם|כל המשימות/;
+async function reviseLast(c: Ctx, text: string): Promise<string | null> {
+  const { data: rec } = await db.from("bot_pending").select("payload,created_at").eq("phone", "last:" + c.from).maybeSingle();
+  if (!rec || Date.now() - Date.parse(rec.created_at) > 30 * 60 * 1000) return null;
+  const ids: string[] = (rec.payload.ids || []).map((x: any) => x.id);
+  if (!ids.length) return null;
+  const { data: rows } = await db.from("tasks").select("id,title,title_ar,due,assignee_id,assignee_ids,project_id,area").in("id", ids);
+  const byId: Record<string, any> = {}; (rows || []).forEach((r: any) => (byId[r.id] = r));
+  const list = ids.map((id) => byId[id]).filter(Boolean);
+  if (!list.length) return null;
+  const { data: pr } = await db.from("projects").select("id,name,status");
+  const P = pr || [];
+  const pn: Record<string, string> = {}; P.forEach((x: any) => (pn[x.id] = x.name));
+  const tool = { name: "edit_batch", description: "Edit tasks from the batch that was just saved.", input_schema: { type: "object", properties: {
+    decision: { type: "string", enum: ["apply", "other"], description: "apply = the user refers to the just-saved tasks and wants changes/deletion; other = unrelated message" },
+    updates: { type: "array", items: { type: "object", properties: {
+      n: { type: "integer", description: "task number in the batch list" },
+      title: { type: "string" }, title_ar: { type: "string" }, due: { type: "string", description: "YYYY-MM-DD" },
+      assignees: { type: "array", items: { type: "string" }, description: "new full assignee list (names exactly from the team list)" },
+      project_name: { type: "string", description: "new project, exact name" }, area: { type: "string" },
+      delete: { type: "boolean" },
+    }, required: ["n"] } },
+  }, required: ["decision"] } };
+  const sys = draftSystem(c, P) + "המשתמש הרגע שמר קבוצת משימות ועכשיו מבקש לשנות אותן. 'כולן' = כל המשימות ברשימה. החזר רק את השדות שמשתנים. כשמשנים נוסח, עדכן גם title_ar בערבית.";
+  const txt = list.map((r: any, i: number) => `${i + 1}. ${r.title} | פרויקט: ${pn[r.project_id] || ""} | עד: ${r.due || "-"} | תחום: ${r.area || "-"} | אחראים: ${(r.assignee_ids || []).map((id: string) => c.team.find((m) => m.id === id)?.name).filter(Boolean).join(", ") || "-"}`).join("\n");
+  const r = await aiTool(sys, "משימות שנשמרו לאחרונה:\n" + txt + "\n\nהודעת המשתמש: " + text, tool);
+  if (r.decision !== "apply" || !Array.isArray(r.updates) || !r.updates.length) return null;
+  const lines: string[] = [], dels: any[] = [];
+  for (const u of r.updates) {
+    const row = list[(u.n || 0) - 1]; if (!row) continue;
+    if (u.delete) { dels.push(row); continue; }
+    const patch: any = {};
+    if (u.title && u.title.trim()) { patch.title = u.title.trim(); patch.title_ar = u.title_ar || null; }
+    if (u.due && DATE_RE.test(u.due)) patch.due = u.due;
+    if (u.area && u.area.trim()) patch.area = u.area.trim();
+    if (u.project_name) { const np = matchProject(u.project_name, "", P); if (np) patch.project_id = np.id; }
+    let newMems: any[] = [];
+    if (Array.isArray(u.assignees)) {
+      for (const nm of u.assignees) { const mm = matchMember(String(nm), c.team); if (mm && !newMems.some((x) => x.id === mm.id)) newMems.push(mm); }
+      if (newMems.length) { patch.assignee_id = newMems[0].id; patch.assignee_ids = newMems.map((x) => x.id); }
+    }
+    if (!Object.keys(patch).length) continue;
+    let up = await db.from("tasks").update(patch).eq("id", row.id);
+    if (up.error && patch.assignee_ids) { delete patch.assignee_ids; up = await db.from("tasks").update(patch).eq("id", row.id); }
+    if (up.error) { lines.push(`✗ ${u.n}. לא הצלחתי לעדכן`); continue; }
+    lines.push(`✓ ${u.n}. ${patch.title || row.title}${patch.project_id ? " ← פרויקט " + pn[patch.project_id] : ""}${patch.due ? " (עד " + fmtD(patch.due) + ")" : ""}${newMems.length ? " ← " + newMems.map((x) => x.name).join(", ") : ""}`);
+    const oldIds: string[] = row.assignee_ids || [];
+    for (const mm of newMems.filter((x) => !oldIds.includes(x.id))) await notifyAssignee(mm.id, patch.title || row.title, patch.title_ar || row.title_ar || null, pn[patch.project_id || row.project_id] || "", c);
+  }
+  if (dels.length) {
+    await savePending(c.from, { kind: "delete_tasks", ids: dels.map((x) => x.id), label: dels.map((x) => x.title).join(", ") });
+    lines.push("למחוק את: " + dels.map((x) => x.title).join(", ") + "? כתוב *כן* או *בטל*.");
+  }
+  return lines.length ? "עדכנתי:\n" + lines.join("\n") : null;
+}

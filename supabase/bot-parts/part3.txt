@@ -1,6 +1,7 @@
       const items: any[] = Array.isArray(a.tasks) && a.tasks.length ? a.tasks : (a.title ? [{ title: a.title, due: a.due, assignee: a.assignee_name }] : []);
       if (!items.length) return "מה המשימה?";
       if (!proj && !items.some((x: any) => x.project_name)) return needProj;
+      if (items.length >= 2) { try { return await makeTaskDraft(c, a, items, proj, P, mediaPath); } catch (_e) { /* fall back to saving directly */ } }
       const out: string[] = [];
       const projNames = new Set<string>();
       let first = true;

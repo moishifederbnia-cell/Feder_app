@@ -162,6 +162,21 @@ async function route(c: Ctx, text: string, media: { id: string; video: boolean }
       }
     }
   }
+  // a batch of tasks waiting for approval: understand corrections in plain language
+  if (c.role === "staff" && !media && t && !YES.test(t) && !NO.test(t)) {
+    try {
+      const dp = await peekPending(c.from);
+      if (dp && dp.kind === "tasks_draft") {
+        const { data: prj } = await db.from("projects").select("id,name,status");
+        const rv = await reviseDraft(c, dp, t, prj || []);
+        if (rv.out !== null) return rv.out;
+      }
+    } catch (_e) { /* fall through to normal handling */ }
+  }
+  // changes to the batch that was just saved
+  if (c.role === "staff" && !media && t && AI_KEY && LAST_RE.test(t) && !YES.test(t) && !NO.test(t)) {
+    try { const lr = await reviseLast(c, t); if (lr) return lr; } catch (_e) { /* fall through */ }
+  }
   // confirmations
   if (c.role === "staff") {
     if (YES.test(t) || NO.test(t)) {

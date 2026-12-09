@@ -27,7 +27,7 @@ jobs:
         run: |
           mkdir -p supabase/functions/smooth-worker
           cat supabase/bot-parts/part1.txt supabase/bot-parts/part2.txt supabase/bot-parts/part3.txt supabase/bot-parts/part4.txt \
-              supabase/bot-parts/part5.txt supabase/bot-parts/part6.txt supabase/bot-parts/part7.txt > supabase/functions/smooth-worker/index.ts
+              supabase/bot-parts/part5.txt supabase/bot-parts/part6.txt supabase/bot-parts/part7.txt supabase/bot-parts/part8.txt > supabase/functions/smooth-worker/index.ts
           wc -c supabase/functions/smooth-worker/index.ts
       - name: Deploy smooth-worker (WhatsApp bot)
         run: supabase functions deploy smooth-worker --project-ref "$PROJECT_REF" --no-verify-jwt --yes
