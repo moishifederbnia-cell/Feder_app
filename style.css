@@ -503,3 +503,78 @@ div.rmain{cursor:default}.rrep{width:100%;font-size:12px}
 .leadchips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 .leadacts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .leadbtn{min-height:42px;font-size:15px;text-decoration:none}
+
+
+/* ---------- v57: Feder brand layer + usability fixes ---------- */
+:root{
+  --bg:#F6F2EA; --surface:#FFFFFF; --ink:#243447; --muted:#5B6878; --line:#DAD3C8;
+  --navy:#394E67; --on-navy:#F7F3EC; --navy-sub:#DAD3C8; --navy-btn:#394E67; --link:#394E67;
+  --accent:#F78F26; --on-accent:#243447; --field-line:#CFC6B8; --shadow:0 2px 10px rgba(57,78,103,.10);
+}
+html,body{overflow-x:clip}
+.card,.item,.stack>*,.wrap,.gintro{min-width:0}
+.btn{white-space:normal;text-align:center;line-height:1.25}
+.band h1{letter-spacing:-.02em}
+.logo{width:auto;height:64px;max-width:96px;border:0;border-radius:0;object-fit:contain;background:transparent}
+.login .logo{width:auto;height:118px;max-width:190px;border-radius:0}
+.rlogo,.rep.sched .rlogo{width:auto;height:64px;max-width:96px;border-radius:0;object-fit:contain}
+.pcirc.hc.h1{background:#F78F26;color:#243447}
+.pcirc.hc.h2{background:#394E67;color:#F7F3EC}
+.pcirc.hc.h3{background:#DAD3C8;color:#394E67}
+.pcirc.hc.h4{background:#E8E1D5;color:#394E67}
+.tick.d{border-color:#394E67;background:#394E67}
+.link{min-height:44px;display:inline-flex;align-items:center;padding-inline:6px}
+.nav button{min-height:66px}
+.chip{line-height:1.5}
+/* task title must never be squeezed by assignee/area chips */
+.item{align-items:flex-start}
+.item .tcol{flex:1 1 auto;min-width:0}
+.item .main{min-width:0}
+.item .t{overflow-wrap:break-word;word-break:normal;line-height:1.35}
+.tchips{clear:both;max-width:100%}
+.tthumb{float:none}
+/* gantt intro + mobile */
+.gintro b{font-size:19px;line-height:1.3}
+.gintro p{line-height:1.6;overflow-wrap:break-word}
+.gintro .grid2 .btn{min-width:0;padding-inline:10px}
+.sgwrap{max-width:100%;-webkit-overflow-scrolling:touch}
+@media (max-width:700px){
+  .gintro .grid2{grid-template-columns:1fr}
+  .swk{min-width:0}
+  .swr{grid-template-columns:1fr}
+  .swr.swh{display:none}
+  .swr>div{border-inline-start:0;border-top:1px solid var(--line);padding:10px 12px}
+  .swr>div:first-child{border-top:0;background:var(--neutral-bg);font-size:16px}
+  .swr>div::before{content:attr(data-label);display:block;font-size:12.5px;font-weight:800;color:var(--muted);margin-bottom:3px}
+  .swr>div:first-child::before{display:none}
+  .rrow{min-width:0;grid-template-columns:1fr;gap:2px;padding:8px 0}
+  .rrow.rhd{display:none}
+  .sgrid{min-width:calc(112px + var(--w,5) * 52px)}
+  .sgrid.compact .sgr>div:first-child{box-shadow:6px 0 8px -6px rgba(57,78,103,.35)}
+  .shead-in{align-items:flex-start}
+  .stabs{max-width:100%}
+}
+@media (max-width:430px){
+  body{padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))}
+  .nav button{font-size:11.5px;line-height:1.15;padding-inline:2px;min-height:68px}
+  .band h1{font-size:29px}
+  .logo{height:58px;max-width:84px}
+  .card{padding:14px}
+  .item{padding:10px;gap:10px}
+  .hstat{width:80px;height:80px}
+}
+@media (max-width:360px){
+  .wrap{padding-left:12px;padding-right:12px}
+  .nav button{font-size:11px}
+  .band h1{font-size:27px}
+  .logo{height:52px;max-width:74px}
+}
+/* desktop: sidebar starts below the navy band; task cards stay readable */
+@media (min-width:1024px){
+  .nav{top:150px;padding-top:10px;border-start-start-radius:18px;box-shadow:-2px 0 12px rgba(57,78,103,.08)}
+  .stack{grid-template-columns:repeat(2,minmax(320px,1fr))}
+}
+@media (min-width:1400px){
+  .stack{grid-template-columns:repeat(2,minmax(360px,1fr))}
+  .ceo .stack{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
