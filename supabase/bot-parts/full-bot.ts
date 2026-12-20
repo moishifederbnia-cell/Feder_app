@@ -9,7 +9,7 @@ const ALLOWED = (Deno.env.get("ALLOWED_NUMBERS") || "").split(",").map((x) => x.
 const AI_KEY = Deno.env.get("ANTHROPIC_API_KEY") || "";
 const AI_MODEL = Deno.env.get("AI_MODEL") || "claude-haiku-5-5";
 
-type Ctx = { from: string; role: "staff" | "worker" | "client" | "architect"; lang: "he" | "ar"; member: any | null; name: string; team: any[]; projects?: any[]; urole?: string; fin?: boolean };
+type Ctx = { from: string; role: "staff" | "worker" | "client" | "architect"; lang: "he" | "ar"; member: any | null; name: string; team: any[]; projects?: any[]; urole?: string; fin?: boolean; projectIds?: string[] };
 const L = (c: Ctx, he: string, ar: string) => (c.lang === "ar" ? ar : he);
 
 // ---------- WhatsApp I/O ----------
@@ -122,7 +122,16 @@ async function identify(from: string): Promise<Ctx | null> {
     urole = pr?.role || urole;
     fin = role === "staff" && (pr?.finance_access === true || pr?.expenses_access === true);
   }
-  return { from, role, lang: role === "worker" ? "ar" : "he", member, name: member ? member.name : "", team: T, urole, fin };
+  // field workers: only the projects they were given in the app (worker_access), and only their own tasks
+  let projectIds: string[] | undefined;
+  if (role === "worker") {
+    projectIds = [];
+    if (member?.user_id) {
+      const { data: acc } = await db.from("worker_access").select("project_id").eq("user_id", member.user_id);
+      projectIds = (acc || []).map((x: any) => x.project_id);
+    }
+  }
+  return { from, role, lang: role === "worker" ? "ar" : "he", member, name: member ? member.name : "", team: T, urole, fin, projectIds };
 }
 
 // ---------- Arabic translation (spoken, simple) ----------
@@ -206,7 +215,7 @@ const STAFF_ACTIONS = [
 const CONFIRM_ACTIONS = ["add_task", "complete_task", "reopen_task", "add_expense", "create_project", "set_project_status", "add_supplier", "link_supplier", "add_order", "update_order", "add_doc", "add_supplier_doc", "add_event", "add_gantt", "update_gantt", "update_sched", "request_plans", "ask_client", "send_open_items"];
 // finance actions: only people marked "sees finance" in the app (profiles.finance_access)
 const FIN_ACTIONS = ["add_expense", "edit_expense", "delete_expense", "expense_summary", "project_summary"];
-const WORKER_ACTIONS = ["list_tasks", "complete_task", "reopen_task", "add_doc", "chat"];
+const WORKER_ACTIONS = ["list_tasks", "complete_task", "reopen_task", "add_doc", "weekly_input", "chat"];
 
 function actTool(actions: string[]) {
   return {
@@ -325,8 +334,8 @@ project_name חייב להיות אחד מהשמות ברשימה בדיוק, א
 מוצגות לפניך ההודעות האחרונות בשיחה (עד 10 דקות). אם המשתמש מתקן או משלים ('לא, התכוונתי...', 'זה לא לנוף', 'תשנה ל...', 'תוסיף שעה', 'ביטלתי'), התייחס להוראה הקודמת ופעל עליה: אם משהו כבר נשמר, השתמש ב-edit_task / edit_expense / delete_* עם title או vendor מזהים מההודעה הקודמת (project_name = הפרויקט הנוכחי של הפריט לזיהוי, new_project_name = הפרויקט החדש). אם ההוראה הקודמת לא בוצעה כי חסר פרט, השלם אותה כעת. אל תשחזר פעולה שכבר נשמרה.`;
   if (c.role === "worker") {
     return `אתה עוזר בוואטסאפ של חברת בנייה (פדר בניה) שמדבר עם פועל שטח בשם ${c.name || "הפועל"}. הוא כותב בערבית או בעברית.
-הוא מורשה רק: לראות משימות (list_tasks), לסגור משימה (complete_task) או לפתוח מחדש (reopen_task), לשלוח תיעוד של עבודה בתמונה או וידאו (add_doc), או לשאול שאלה כללית (chat).
-אסור לו לראות או לשנות כסף, הוצאות, ספקים או תקציבים. אם ביקש משהו כזה, action=chat עם reply בערבית: "هذا غير متاح لك".
+הוא מורשה רק: לראות את המשימות שלו (list_tasks), לסמן משימה שלו כבוצעה (complete_task) או לפתוח מחדש (reopen_task), לשלוח תיעוד בתמונה או וידאו, כולל צילומי תשתית לפני סגירת קירות (add_doc), לשלוח קלט לעדכון השבועי: מה הושלם, מה תקוע ומה בשבוע הבא (weekly_input, הטקסט ב-note), או לשאול שאלה כללית (chat). הוא לא סוגר שלב סופית: מוישי מאשר.
+אסור לו לראות או לשנות כסף, הוצאות, ספקים, תקציבים, לידים, לקוחות, פרויקטים שלא שלו או משימות של אחרים, ואסור לו למחוק או לשנות משימות. אם ביקש משהו כזה, action=chat עם reply בערבית: "هذا غير متاح لك".
 "مهامي"/"שלי" => mine=true. בתיעוד: כתוב title ו-note בעברית (תרגם מערבית), stage אם ברור.
 כשאתה כותב reply בערבית, השתמש בערבית פשוטה וברורה.
 ${common}`;
@@ -411,12 +420,13 @@ async function takePending(from: string): Promise<any | null> {
 const YES = /^(כן|אישור|אשר|בטח|סבבה|yes|ok|okay|نعم|اي|أيوه)\s*[.!]?$/i;
 const NO = /^(לא|בטל|ביטול|עזוב|no|cancel|لا)\s*[.!]?$/i;
 
-const BOT_VERSION = "20.12.26 (כספים רק למורשים)";
+const BOT_VERSION = "21.12.26 (פועל שטח: רק שלו)";
 const GANTT_COLORS = ["ירוק", "כתום", "כחול", "אדום", "סגול", "אפור"];
 const ganttColor = (c: any) => { const v = String(c || "").trim(); return GANTT_COLORS.includes(v) ? v : null; };
 const strOrNull = (v: any) => { const t = String(v == null ? "" : v).trim(); return t && t !== "-" && t !== "אין" ? t : null; };
 
 async function execPending(p: any, c: Ctx): Promise<string> {
+  if (c.role !== "staff") return "هذا غير متاح لك";
   if (p.kind === "tasks_draft") return await execTaskDraft(p, c);
   if (p.kind === "act_draft") return await handleAI(c, p.text || "", null, false, p.mediaPath || null, p.a);
   if (p.kind === "delete_tasks") {
@@ -458,7 +468,7 @@ async function notifyAssignee(memberId: string, title: string, titleAr: string |
 
 // ---------- task finder ----------
 async function findTasks(hint: string, proj: any | null, done: boolean) {
-  let q = db.from("tasks").select("id,title,title_ar,project_id,status,due,assignee_id");
+  let q = db.from("tasks").select("id,title,title_ar,project_id,status,due,assignee_id,assignee_ids");
   q = done ? q.eq("status", "הושלם") : q.neq("status", "הושלם");
   if (proj) q = q.eq("project_id", proj.id);
   const { data } = await q.limit(300);
@@ -470,7 +480,8 @@ async function findTasks(hint: string, proj: any | null, done: boolean) {
 // ---------- main action handler ----------
 async function handleAI(c: Ctx, text: string, media: { buf: Uint8Array; mime: string } | null, isVideo: boolean, mediaPath: string | null, pre?: any): Promise<string> {
   const { data: pr } = await db.from("projects").select("id,name,status");
-  const P = pr || [];
+  const P = c.role === "worker" ? (pr || []).filter((x: any) => (c.projectIds || []).includes(x.id)) : (pr || []);
+  if (c.role === "worker" && !P.length) return "لا توجد مشاريع مخصصة لك بعد. اطلب من موشي إضافتك.";
   const a = pre || await aiParse(c, text, media, isVideo, P);
   if (c.role === "staff" && !c.fin && FIN_ACTIONS.includes(a.action)) return "אין לך הרשאה לכספים בבוט. אפשר לפנות לאמתי או לאבי.";
   if (!pre && c.role === "staff" && CONFIRM_ACTIONS.includes(a.action) && !(a.action === "add_task" && Array.isArray(a.tasks) && a.tasks.length >= 2) && !(a.action === "add_task" && !matchProject(a.project_name, text, P) && !(Array.isArray(a.tasks) && a.tasks.some((x: any) => x.project_name)))) {
@@ -481,6 +492,10 @@ async function handleAI(c: Ctx, text: string, media: { buf: Uint8Array; mime: st
   }
   if (c.role === "worker" && !WORKER_ACTIONS.includes(a.action)) return "هذا غير متاح لك";
   const proj = matchProject(a.project_name, text, P);
+  if (c.role === "worker") { // he named a project that is not his: refuse, never fall back to his own one
+    const any = matchProject(a.project_name, text, pr || []);
+    if (any && !P.some((x: any) => x.id === any.id)) return "هذا غير متاح لك";
+  }
   const pNames: Record<string, string> = {}; P.forEach((p: any) => (pNames[p.id] = p.name));
   const needProj = L(c, "לאיזה פרויקט? כתוב את שם הפרויקט (" + P.map((p: any) => p.name).join(", ") + ").", "لأي مشروع؟ (" + P.map((p: any) => p.name).join("، ") + ")");
   const bossIds = async () => adminIds();
@@ -568,6 +583,10 @@ async function handleAI(c: Ctx, text: string, media: { buf: Uint8Array; mime: st
       let who: any = null;
       if (a.mine && c.member) who = c.member;
       else if (a.assignee_name) who = matchMember(a.assignee_name, c.team);
+      if (c.role === "worker") { // only his own tasks, only in his projects
+        if (!c.member) return "لا توجد مهام 👍";
+        who = c.member; q = q.in("project_id", c.projectIds || []);
+      }
       if (who) q = q.or(`assignee_id.eq.${who.id},assignee_ids.cs.${JSON.stringify([who.id])}`);
       const { data } = await q.limit(25);
       if (!data?.length) return L(c, "אין משימות" + (scope === "done" ? " שהושלמו" : "") + " כאלה 👍", "لا توجد مهام 👍");
@@ -582,11 +601,14 @@ async function handleAI(c: Ctx, text: string, media: { buf: Uint8Array; mime: st
     case "complete_task":
     case "reopen_task": {
       const reopen = a.action === "reopen_task";
-      const hits = await findTasks(a.title || "", proj && a.project_name ? proj : null, reopen);
+      let hits = await findTasks(a.title || "", proj && a.project_name ? proj : null, reopen);
+      if (c.role === "worker") hits = hits.filter((t: any) => c.member && (c.projectIds || []).includes(t.project_id) &&
+        (t.assignee_id === c.member.id || (Array.isArray(t.assignee_ids) && t.assignee_ids.includes(c.member.id))));
       if (!hits.length) return L(c, "לא מצאתי משימה כזאת.", "لم أجد هذه المهمة.");
       if (hits.length > 1) return L(c, "מצאתי כמה משימות:\n", "وجدت عدة مهام:\n") + hits.slice(0, 6).map((t: any) => "• " + tTitle(t, c)).join("\n") + L(c, "\nכתוב את השם המדויק של אחת מהן.", "\nاكتب الاسم الدقيق لإحداها.");
       const t = hits[0];
-      const { error } = await db.from("tasks").update(reopen ? { status: "לביצוע", done_at: null } : { status: "הושלם", done_at: new Date().toISOString() }).eq("id", t.id);
+      const now = new Date().toISOString(), by = c.member?.user_id || null;
+      const { error } = await db.from("tasks").update(reopen ? { status: "לביצוע", done_at: null, completed_at: null, completed_by: null, approved_at: null, approved_by: null } : { status: "הושלם", done_at: now, completed_at: now, completed_by: by }).eq("id", t.id);
       if (error) return L(c, "לא הצלחתי לעדכן.", "تعذّر التحديث.");
       if (c.role === "worker" && !reopen) await pushTo(await bossIds(), `${c.name || "פועל"} סגר משימה`, `${t.title} · ${pNames[t.project_id] || ""}`);
       return reopen ? L(c, `נפתחה מחדש ✓ "${t.title}"`, `أُعيد فتحها ✓ "${tTitle(t, c)}"`) : L(c, `נשמר ✓ "${t.title}" סומנה כבוצעה.`, `تم ✓ "${tTitle(t, c)}"`);
@@ -772,13 +794,26 @@ async function handleAI(c: Ctx, text: string, media: { buf: Uint8Array; mime: st
       if (!data?.length) return "אין הזמנות פתוחות.";
       return "הזמנות פתוחות:\n" + data.map((o: any) => `• ${o.item} (${pNames[o.project_id] || ""}) · ${o.status}`).join("\n");
     }
+    case "weekly_input": {
+      if (c.role !== "worker") return "את העדכון השבועי מאשרים באפליקציה, בגאנט של הפרויקט.";
+      if (!proj) return needProj;
+      const txt = String(a.note || a.title || text || "").trim();
+      if (!txt) return "اكتب ما اكتمل، ما توقف، وما العمل الأسبوع القادم.";
+      const d = il(); const sunday = ymd(new Date(d.getFullYear(), d.getMonth(), d.getDate() - d.getDay()));
+      const { error } = await db.from("weekly_updates").upsert({ project_id: proj.id, week_start: sunday, worker_input: txt.slice(0, 2000),
+        worker_input_by: c.member?.user_id || null, worker_input_at: new Date().toISOString(), updated_at: new Date().toISOString() }, { onConflict: "project_id,week_start" });
+      if (error) return "تعذّر حفظ التحديث.";
+      await pushTo(await bossIds(), `${c.name || "פועל"}: קלט לעדכון השבועי`, `${proj.name}: ${txt.slice(0, 160)}`);
+      return "تم الإرسال إلى موشي ✓ هو يعتمد التحديث الأسبوعي.";
+    }
     // ----- documentation -----
     case "add_doc": {
       if (!proj) return needProj;
+      if (c.role === "worker" && !(c.projectIds || []).includes(proj.id)) return "هذا غير متاح لك";
       if (!mediaPath) return L(c, "שלח תמונה או וידאו עם הכיתוב.", "أرسل صورة أو فيديو مع وصف.");
       const stage = STAGES.includes(a.stage) ? a.stage : "אחר";
       const title = String(a.title || "").trim() || stage;
-      const { error } = await db.from("docs").insert({ project_id: proj.id, title, stage, note: a.note || null, photo: mediaPath, date: ymd(il()) });
+      const { error } = await db.from("docs").insert({ project_id: proj.id, title, stage, note: a.note || null, photo: mediaPath, date: ymd(il()), uploaded_by: c.member?.user_id || null, client_visible: false });
       if (error) return L(c, "לא הצלחתי לשמור את התיעוד.", "تعذّر حفظ التوثيق.");
       if (c.role === "worker") await pushTo(await bossIds(), `${c.name || "פועל"} שלח תיעוד`, `${title} · ${proj.name}`);
       return L(c, `נשמר ✓ תיעוד ב"${proj.name}": ${title}${stage ? " · " + stage : ""}${isVideo ? " · וידאו" : ""}`, `تم الحفظ ✓ ${proj.name}: ${title}`);
@@ -941,7 +976,7 @@ async function supplierByName(name: string) {
 }
 
 function helpText(c: Ctx) {
-  if (c.role === "worker") return "أنا مساعد فيدر للبناء. يمكنك:\n• \"مهامي\" لعرض مهامك\n• \"أنهيت مهمة الخرسانة\"\n• إرسال صورة أو فيديو مع اسم المشروع كتوثيق";
+  if (c.role === "worker") return "أنا مساعد فيدر للبناء. يمكنك:\n• \"مهامي\" لعرض مهامك\n• \"أنهيت مهمة الخرسانة\"\n• إرسال صورة أو فيديو مع اسم المشروع كتوثيق (صوّر الكهرباء والسباكة قبل إغلاق الجدران)\n• \"تحديث أسبوعي: ...\" ما اكتمل، ما توقف، وما العمل الأسبوع القادم\nموشي يعتمد إغلاق المرحلة.";
   return `אני הבוט של פדר בניה. אפשר לכתוב חופשי, למשל:
 • משימה בנוף: להזמין בטון מחר, ואבו יאסר יפנה את הפסולת
 • איזה משימות יש לי היום / מה באיחור / מה פתוח אצל אמיתי

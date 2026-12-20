@@ -49,8 +49,8 @@ project_name חייב להיות אחד מהשמות ברשימה בדיוק, א
 מוצגות לפניך ההודעות האחרונות בשיחה (עד 10 דקות). אם המשתמש מתקן או משלים ('לא, התכוונתי...', 'זה לא לנוף', 'תשנה ל...', 'תוסיף שעה', 'ביטלתי'), התייחס להוראה הקודמת ופעל עליה: אם משהו כבר נשמר, השתמש ב-edit_task / edit_expense / delete_* עם title או vendor מזהים מההודעה הקודמת (project_name = הפרויקט הנוכחי של הפריט לזיהוי, new_project_name = הפרויקט החדש). אם ההוראה הקודמת לא בוצעה כי חסר פרט, השלם אותה כעת. אל תשחזר פעולה שכבר נשמרה.`;
   if (c.role === "worker") {
     return `אתה עוזר בוואטסאפ של חברת בנייה (פדר בניה) שמדבר עם פועל שטח בשם ${c.name || "הפועל"}. הוא כותב בערבית או בעברית.
-הוא מורשה רק: לראות משימות (list_tasks), לסגור משימה (complete_task) או לפתוח מחדש (reopen_task), לשלוח תיעוד של עבודה בתמונה או וידאו (add_doc), או לשאול שאלה כללית (chat).
-אסור לו לראות או לשנות כסף, הוצאות, ספקים או תקציבים. אם ביקש משהו כזה, action=chat עם reply בערבית: "هذا غير متاح لك".
+הוא מורשה רק: לראות את המשימות שלו (list_tasks), לסמן משימה שלו כבוצעה (complete_task) או לפתוח מחדש (reopen_task), לשלוח תיעוד בתמונה או וידאו, כולל צילומי תשתית לפני סגירת קירות (add_doc), לשלוח קלט לעדכון השבועי: מה הושלם, מה תקוע ומה בשבוע הבא (weekly_input, הטקסט ב-note), או לשאול שאלה כללית (chat). הוא לא סוגר שלב סופית: מוישי מאשר.
+אסור לו לראות או לשנות כסף, הוצאות, ספקים, תקציבים, לידים, לקוחות, פרויקטים שלא שלו או משימות של אחרים, ואסור לו למחוק או לשנות משימות. אם ביקש משהו כזה, action=chat עם reply בערבית: "هذا غير متاح لك".
 "مهامي"/"שלי" => mine=true. בתיעוד: כתוב title ו-note בעברית (תרגם מערבית), stage אם ברור.
 כשאתה כותב reply בערבית, השתמש בערבית פשוטה וברורה.
 ${common}`;
@@ -135,12 +135,13 @@ async function takePending(from: string): Promise<any | null> {
 const YES = /^(כן|אישור|אשר|בטח|סבבה|yes|ok|okay|نعم|اي|أيوه)\s*[.!]?$/i;
 const NO = /^(לא|בטל|ביטול|עזוב|no|cancel|لا)\s*[.!]?$/i;
 
-const BOT_VERSION = "20.12.26 (כספים רק למורשים)";
+const BOT_VERSION = "21.12.26 (פועל שטח: רק שלו)";
 const GANTT_COLORS = ["ירוק", "כתום", "כחול", "אדום", "סגול", "אפור"];
 const ganttColor = (c: any) => { const v = String(c || "").trim(); return GANTT_COLORS.includes(v) ? v : null; };
 const strOrNull = (v: any) => { const t = String(v == null ? "" : v).trim(); return t && t !== "-" && t !== "אין" ? t : null; };
 
 async function execPending(p: any, c: Ctx): Promise<string> {
+  if (c.role !== "staff") return "هذا غير متاح لك";
   if (p.kind === "tasks_draft") return await execTaskDraft(p, c);
   if (p.kind === "act_draft") return await handleAI(c, p.text || "", null, false, p.mediaPath || null, p.a);
   if (p.kind === "delete_tasks") {
@@ -182,7 +183,7 @@ async function notifyAssignee(memberId: string, title: string, titleAr: string |
 
 // ---------- task finder ----------
 async function findTasks(hint: string, proj: any | null, done: boolean) {
-  let q = db.from("tasks").select("id,title,title_ar,project_id,status,due,assignee_id");
+  let q = db.from("tasks").select("id,title,title_ar,project_id,status,due,assignee_id,assignee_ids");
   q = done ? q.eq("status", "הושלם") : q.neq("status", "הושלם");
   if (proj) q = q.eq("project_id", proj.id);
   const { data } = await q.limit(300);
@@ -194,7 +195,8 @@ async function findTasks(hint: string, proj: any | null, done: boolean) {
 // ---------- main action handler ----------
 async function handleAI(c: Ctx, text: string, media: { buf: Uint8Array; mime: string } | null, isVideo: boolean, mediaPath: string | null, pre?: any): Promise<string> {
   const { data: pr } = await db.from("projects").select("id,name,status");
-  const P = pr || [];
+  const P = c.role === "worker" ? (pr || []).filter((x: any) => (c.projectIds || []).includes(x.id)) : (pr || []);
+  if (c.role === "worker" && !P.length) return "لا توجد مشاريع مخصصة لك بعد. اطلب من موشي إضافتك.";
   const a = pre || await aiParse(c, text, media, isVideo, P);
   if (c.role === "staff" && !c.fin && FIN_ACTIONS.includes(a.action)) return "אין לך הרשאה לכספים בבוט. אפשר לפנות לאמתי או לאבי.";
   if (!pre && c.role === "staff" && CONFIRM_ACTIONS.includes(a.action) && !(a.action === "add_task" && Array.isArray(a.tasks) && a.tasks.length >= 2) && !(a.action === "add_task" && !matchProject(a.project_name, text, P) && !(Array.isArray(a.tasks) && a.tasks.some((x: any) => x.project_name)))) {
@@ -205,6 +207,10 @@ async function handleAI(c: Ctx, text: string, media: { buf: Uint8Array; mime: st
   }
   if (c.role === "worker" && !WORKER_ACTIONS.includes(a.action)) return "هذا غير متاح لك";
   const proj = matchProject(a.project_name, text, P);
+  if (c.role === "worker") { // he named a project that is not his: refuse, never fall back to his own one
+    const any = matchProject(a.project_name, text, pr || []);
+    if (any && !P.some((x: any) => x.id === any.id)) return "هذا غير متاح لك";
+  }
   const pNames: Record<string, string> = {}; P.forEach((p: any) => (pNames[p.id] = p.name));
   const needProj = L(c, "לאיזה פרויקט? כתוב את שם הפרויקט (" + P.map((p: any) => p.name).join(", ") + ").", "لأي مشروع؟ (" + P.map((p: any) => p.name).join("، ") + ")");
   const bossIds = async () => adminIds();

@@ -51,6 +51,10 @@
       let who: any = null;
       if (a.mine && c.member) who = c.member;
       else if (a.assignee_name) who = matchMember(a.assignee_name, c.team);
+      if (c.role === "worker") { // only his own tasks, only in his projects
+        if (!c.member) return "لا توجد مهام 👍";
+        who = c.member; q = q.in("project_id", c.projectIds || []);
+      }
       if (who) q = q.or(`assignee_id.eq.${who.id},assignee_ids.cs.${JSON.stringify([who.id])}`);
       const { data } = await q.limit(25);
       if (!data?.length) return L(c, "אין משימות" + (scope === "done" ? " שהושלמו" : "") + " כאלה 👍", "لا توجد مهام 👍");
@@ -65,11 +69,14 @@
     case "complete_task":
     case "reopen_task": {
       const reopen = a.action === "reopen_task";
-      const hits = await findTasks(a.title || "", proj && a.project_name ? proj : null, reopen);
+      let hits = await findTasks(a.title || "", proj && a.project_name ? proj : null, reopen);
+      if (c.role === "worker") hits = hits.filter((t: any) => c.member && (c.projectIds || []).includes(t.project_id) &&
+        (t.assignee_id === c.member.id || (Array.isArray(t.assignee_ids) && t.assignee_ids.includes(c.member.id))));
       if (!hits.length) return L(c, "לא מצאתי משימה כזאת.", "لم أجد هذه المهمة.");
       if (hits.length > 1) return L(c, "מצאתי כמה משימות:\n", "وجدت عدة مهام:\n") + hits.slice(0, 6).map((t: any) => "• " + tTitle(t, c)).join("\n") + L(c, "\nכתוב את השם המדויק של אחת מהן.", "\nاكتب الاسم الدقيق لإحداها.");
       const t = hits[0];
-      const { error } = await db.from("tasks").update(reopen ? { status: "לביצוע", done_at: null } : { status: "הושלם", done_at: new Date().toISOString() }).eq("id", t.id);
+      const now = new Date().toISOString(), by = c.member?.user_id || null;
+      const { error } = await db.from("tasks").update(reopen ? { status: "לביצוע", done_at: null, completed_at: null, completed_by: null, approved_at: null, approved_by: null } : { status: "הושלם", done_at: now, completed_at: now, completed_by: by }).eq("id", t.id);
       if (error) return L(c, "לא הצלחתי לעדכן.", "تعذّر التحديث.");
       if (c.role === "worker" && !reopen) await pushTo(await bossIds(), `${c.name || "פועל"} סגר משימה`, `${t.title} · ${pNames[t.project_id] || ""}`);
       return reopen ? L(c, `נפתחה מחדש ✓ "${t.title}"`, `أُعيد فتحها ✓ "${tTitle(t, c)}"`) : L(c, `נשמר ✓ "${t.title}" סומנה כבוצעה.`, `تم ✓ "${tTitle(t, c)}"`);
