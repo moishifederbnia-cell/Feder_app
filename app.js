@@ -274,6 +274,17 @@ function openRef(ref){
 var PENDING_OPEN=null;
 (function(){try{var q=new URLSearchParams(location.search);if(q.has('nt')||q.has('ref')){PENDING_OPEN={ref:q.get('ref')||'',title:q.get('nt')||'',body:q.get('nb')||''};history.replaceState(history.state,'',location.pathname);}}catch(e){}})();
 if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',function(e){var d=e.data||{};if(d.type==='notif-open'){PENDING_OPEN={ref:d.ref||'',title:d.title||'',body:d.body||''};runPendingOpen();}});
+/* direct link to a screen, e.g. ?view=leads. Kept in the address until sign-in is done; staff only, and only these screens.
+   It only picks the screen: what can be seen there is still decided by the role and by the server. */
+var LINK_VIEWS=['home','calendar','leads','projects','tasks','suppliers','expenses'];
+function takeLinkView(){
+  try{
+    var q=new URLSearchParams(location.search),v=q.get('view');if(v===null)return;
+    history.replaceState(history.state,'',location.pathname);
+    if(!isStaff()||LINK_VIEWS.indexOf(v)<0||(v==='expenses'&&!EXP()))return;
+    UI.view=v;
+  }catch(e){}
+}
 async function runPendingOpen(){
   if(!PENDING_OPEN||AUTH.state!=='app')return;
   if(AUTH.role==='worker'?!WK.ok:!loaded.tasks)return;
@@ -2530,6 +2541,7 @@ async function boot(session){
   if(!EXP()){try{localStorage.removeItem('feder_snap_'+AUTH.uid);}catch(e){}}
   AUTH.state='app';logLogin();
   if(AUTH.role==='ceo'&&!PENDING_OPEN)UI.view='ceo';
+  takeLinkView();
   if(AUTH.role!=='worker')snapLoad();
   render();
   if(AUTH.role==='worker'){await loadWorker();runPendingOpen();return;}
