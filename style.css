@@ -593,3 +593,9 @@ html,body{overflow-x:clip}
   .wxd svg{width:22px;height:22px}
   .wxd b{font-size:13.5px}
 }
+/* desktop icon rail must scroll when the window is short */
+@media (min-width:1024px){
+  .nav{overflow:hidden}
+  .nav .wrap{height:100%;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-bottom:14px}
+  .nav button{flex:none}
+}
