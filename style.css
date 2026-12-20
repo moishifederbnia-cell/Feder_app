@@ -599,3 +599,5 @@ html,body{overflow-x:clip}
   .nav .wrap{height:100%;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-bottom:14px}
   .nav button{flex:none}
 }
+
+@media print{body.printing-infra .csec:not(#c_infra),body.printing-infra .cmenu{display:none!important}body.printing-infra #c_infra .docs{grid-template-columns:repeat(2,1fr)}body.printing-infra #c_infra .card{break-inside:avoid;box-shadow:none;border:1px solid #ddd}}
