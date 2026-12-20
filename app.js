@@ -7,12 +7,13 @@ var sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSess
 var TABLES=['projects','tasks','expenses','suppliers','orders','docs','messages','events','profiles','client_projects','plans','team_members','project_suppliers','supplier_docs','worker_access','gantt_items','sched_rows','resp_items','payments','change_requests','leads'];
 var S={plans:[],projects:[],tasks:[],expenses:[],suppliers:[],orders:[],docs:[],messages:[],events:[],profiles:[],client_projects:[],team_members:[],project_suppliers:[],supplier_docs:[],worker_access:[],gantt_items:[],sched_rows:[],resp_items:[],payments:[],change_requests:[],leads:[]};
 var loaded={};
-var AUTH={state:'loading',uid:null,name:'',role:'',msg:'',ok:'',fin:false};
+var AUTH={state:'loading',uid:null,name:'',role:'',msg:'',ok:'',fin:false,exp:false};
 var FINKEYS={budget:1,amount:1,price:1,quote_amount:1,subcontractor_quote:1};
 var FIN_TBLS={projects:1,change_requests:1,leads:1};
 var SEC={mfa:null,enroll:null,msg:'',logs:null,finMfa:'off',factorId:null};
 function FIN(){return !!AUTH.fin;}
-function fieldsOf(cfg){return FIN()?cfg.fields:cfg.fields.filter(function(f){return !FINKEYS[f.k];});}
+function EXP(){return !!(AUTH.fin||AUTH.exp);}
+function fieldsOf(cfg){var ok=cfg.col==='expenses'?EXP():FIN();return ok?cfg.fields:cfg.fields.filter(function(f){return !FINKEYS[f.k];});}
 var UI={calMonth:null,calSel:null,view:'home',projectId:null,tab:'tasks',taskFilter:'open',taskProject:'',taskPerson:'',justDone:'',projSup:'',projSupFor:'',expProject:'',supQuery:'',supField:'',supProject:'',clientProject:null,leadStage:'active',leadOwner:'',leadQuery:''};
 var form=null;
 var LOGO='icons/logo-greige.svg';
@@ -473,7 +474,7 @@ function projectCard(p){
    '<div class="row1"><div class="name">'+esc(p.name)+'</div>'+chip(PROJ_CHIP[p.status]||'neutral',p.status||'')+'</div>'+
    (p.address?'<div class="muted">'+esc(p.address)+'</div>':'')+
    '<div class="bar" role="img" aria-label="התקדמות '+pct+' אחוז"><i style="width:'+pct+'%"></i></div>'+
-   '<div class="meta"><span>'+open+' משימות פתוחות</span>'+(FIN()?'<span>'+money(spent)+'</span>':'')+'</div></button>';
+   '<div class="meta"><span>'+open+' משימות פתוחות</span>'+(EXP()?'<span>'+money(spent)+'</span>':'')+'</div></button>';
 }
 var PSORT=[['az','לפי א-ב'],['status','לפי סטטוס'],['new','החדשים ראשון'],['old','הישנים ראשון']];
 var PST=['בהתחלה','בביצוע','בפינישים','הסתיים','סיום'];
@@ -637,7 +638,7 @@ function supplierList(){
     return '<div class="card"><div class="row1"><button class="main" style="flex:1;min-width:0;background:none;border:0;text-align:start;padding:0;color:inherit" data-act="edit" data-e="supplier" data-id="'+esc(s.id)+'">'+
       '<div class="name">'+esc(s.name)+'</div><div class="muted">'+esc(s.field||'')+(s.phone?' · <span class="ltr">'+esc(s.phone)+'</span>':'')+'</div></button>'+callBtns(s.phone,s.name)+'</div>'+
       (cts?'<div class="contacts">'+cts+'</div>':'')+
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">'+chip(open?'warn':'ok',open?open+' הזמנות פתוחות':'אין הזמנות פתוחות')+(FIN()?chip('neutral',money(spent)+' החודש'):'')+'</div></div>';
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">'+chip(open?'warn':'ok',open?open+' הזמנות פתוחות':'אין הזמנות פתוחות')+(EXP()?chip('neutral',money(spent)+' החודש'):'')+'</div></div>';
   }).join('')+'</div>';
 }
 function vSuppliers(){
@@ -837,7 +838,7 @@ function vProject(){
   var td0=todayStr(),upMeets=meets.filter(function(e){return String(e.date||'')>=td0;});
   var openTasks=tasks.filter(function(t){return t.status!=='הושלם';}).length;
   var tabs=[['tasks','משימות','tasks',openTasks],['meetings','פגישות','cal',upMeets.length],['expenses','קבלות','receipt',exps.length,'fin'],['orders','הזמנות','box',ords.length],['docs','תיעוד','camera',docs.length],['gantt','גאנט','gantt',0],['plans','תוכניות ומסמכים','plan',plans.length],['suppliers','ספקים','truck',S.project_suppliers.filter(function(x){return x.projectId===p.id;}).length],['msgs','הודעות','chat',msgs.length],['client','אזור לקוח','people',S.change_requests.filter(function(c){return c.projectId===p.id&&c.status==='חדש';}).length]];
-  if(!FIN())tabs=tabs.filter(function(t){return t[4]!=='fin';});
+  if(!EXP())tabs=tabs.filter(function(t){return t[4]!=='fin';});
   h+='<div class="pgrid" role="group" aria-label="חלקי הפרויקט">'+tabs.map(function(t){return '<button class="pic" data-act="tab" data-t="'+t[0]+'" aria-pressed="'+(UI.tab===t[0])+'"><span class="pcirc">'+ico(t[2],28)+(t[3]?'<span class="pcnt">'+t[3]+'</span>':'')+'</span><span class="plab">'+t[1]+'</span></button>';}).join('')+'</div>';
   if(UI.tab==='tasks'){
     h+='<div class="sec" style="margin-top:12px"><h2>משימות</h2>'+addBtn('task','הוסף',p.id)+'</div>';
@@ -1160,7 +1161,7 @@ function navHtml(){
   var cur=(UI.view==='project'||UI.view==='report')?'projects':(UI.view==='toorder'?'home':UI.view);
   var leadBadge=isStaff()?S.leads.filter(leadOverdue).length:0;
   var items=[['home','בית','home'],['calendar','יומן','cal'],['leads','לקוחות נכנסים','inbox',leadBadge],['projects','פרויקטים','folder'],['tasks','משימות','check'],['suppliers','ספקים','people']];
-  if(FIN())items.push(['expenses','הוצאות','receipt']);
+  if(EXP())items.push(['expenses','הוצאות','receipt']);
   return '<nav class="nav" aria-label="ניווט ראשי"><div class="wrap">'+items.map(function(i){return '<button data-act="nav" data-v="'+i[0]+'"'+(cur===i[0]?' aria-current="page"':'')+'>'+ico(i[2],24)+i[1]+(i[3]?'<span class="navbdg" aria-label="'+i[3]+' במעקב באיחור">'+i[3]+'</span>':'')+'</button>';}).join('')+'</div></nav>';
 }
 
@@ -1189,7 +1190,7 @@ function draw(){
   else if(AUTH.role==='architect'){app.innerHTML=vArchitect();}
   else{
     var v=UI.view,h;
-    if(!FIN()&&(v==='expenses'||v==='report')){v=UI.view='home';}
+    if(!EXP()&&(v==='expenses'||v==='report')){v=UI.view='home';}
     if(v==='ceo'){app.innerHTML=vCeo();h=null;}
     else if(v==='sched'){app.innerHTML=vSched();h=null;}
     else if(v==='toorder')h=vToOrder();else if(v==='projects')h=vProjects();else if(v==='project')h=vProject();else if(v==='tasks')h=vTasks();
@@ -2332,11 +2333,16 @@ document.addEventListener('change',function(ev){
   }else if(t.getAttribute&&t.getAttribute('data-tm')){
     sb.from('team_members').update({user_id:t.value||null}).eq('id',t.getAttribute('data-tm')).then(function(r){if(r.error)toast('לא ניתן לחבר: אותו משתמש כבר מחובר לאדם אחר?');loadTable('team_members');});
   }else if(t.getAttribute&&t.getAttribute('data-psort')){lsSet('feder_psort',t.value);render();
-  }else if(t.getAttribute&&t.getAttribute('data-fin')){
-    var tid=t.getAttribute('data-fin'),want=t.checked;
-    sb.rpc('set_finance_access',{target:tid,on_off:want}).then(async function(rr){
-      if(rr.error){SEC.msg='אין הרשאה לשנות.';}else{SEC.msg='';if(tid===AUTH.uid){AUTH.fin=want;if(!want){TABLES.forEach(function(x){if(x==='expenses'||x==='payments'){S[x]=[];RAW[x]=[];SIG[x]='';}});}}}
-      await loadTable('profiles');if(AUTH.fin)loadAll();render();});
+  }else if(t.getAttribute&&(t.getAttribute('data-fin')||t.getAttribute('data-exp'))){
+    var isFull=!!t.getAttribute('data-fin'),tid=t.getAttribute(isFull?'data-fin':'data-exp'),want=t.checked;
+    sb.rpc(isFull?'set_finance_access':'set_expenses_access',{target:tid,on_off:want}).then(async function(rr){
+      SEC.msg=rr.error?'אין הרשאה לשנות.':'';
+      await loadTable('profiles');
+      var me=S.profiles.filter(function(x){return x.id===AUTH.uid;})[0];
+      if(me){var stf=(AUTH.role==='admin'||AUTH.role==='team'||AUTH.role==='ceo');AUTH.fin=!!me.finance_access&&stf;AUTH.exp=!!me.expenses_access&&stf;}
+      if(!FIN()){['payments'].forEach(function(x){S[x]=[];RAW[x]=[];SIG[x]='';});}
+      if(!EXP()){S.expenses=[];RAW.expenses=[];SIG.expenses='';try{localStorage.removeItem('feder_snap_'+AUTH.uid);}catch(e){}}
+      loadAll();render();});
   }else if(t.getAttribute&&t.getAttribute('data-finmfa')){
     sb.rpc('set_fin_mfa',{on_off:t.checked}).then(function(rr){if(rr.error){SEC.msg='אין הרשאה.';}secLoad();});
   }else if(t.getAttribute&&t.getAttribute('data-role')){
@@ -2482,10 +2488,12 @@ function vSecurity(){
   }else if(!SEC.mfa){h+='<button class="btn btn-accent" data-act="mfaEnroll">הפעלת אימות דו-שלבי</button>';}
   h+='</div>';
   var staff=S.profiles.filter(function(u){return u.role==='admin'||u.role==='team'||u.role==='ceo';});
-  h+='<div class="card" style="margin-bottom:12px"><b>מי רואה כספים</b><div class="muted" style="margin:4px 0 8px">סכומים, הוצאות, תשלומים, תקציבים והצעות מחיר. רק מי שכבר רואה כספים יכול להוסיף מישהו. אפשר תמיד להסיר את עצמך.</div>';
+  h+='<div class="card" style="margin-bottom:12px"><b>מי רואה כספים</b><div class="muted" style="margin:4px 0 8px">שלוש רמות: בלי כספים · הוצאות וקבלות בלבד · כספים מלאים (הצעות מחיר, תשלומי לקוח, תקציב, מחירי שינויים). רק מי שרואה כספים מלאים יכול להוסיף הרשאה למישהו. אפשר תמיד להסיר הרשאה מעצמך.</div>';
   staff.forEach(function(u){
-    var me=u.id===AUTH.uid,on=!!u.finance_access,can=FIN()||(me&&on);
-    h+='<label class="chk"><input type="checkbox" data-fin="'+esc(u.id)+'"'+(on?' checked':'')+(can?'':' disabled')+'> '+esc(u.name||u.email||'')+(me?' (אני)':'')+'</label>';
+    var me=u.id===AUTH.uid,full=!!u.finance_access,ex=!!u.expenses_access||full;
+    h+='<div style="padding:8px 0;border-top:1px solid var(--line,#ddd)"><b>'+esc(u.name||u.email||'')+(me?' (אני)':'')+'</b>'+
+     '<label class="chk"><input type="checkbox" data-exp="'+esc(u.id)+'"'+(ex?' checked':'')+((full||!(FIN()||(me&&ex)))?' disabled':'')+'> הוצאות וקבלות</label>'+
+     '<label class="chk"><input type="checkbox" data-fin="'+esc(u.id)+'"'+(full?' checked':'')+((FIN()||(me&&full))?'':' disabled')+'> כספים מלאים (הצעות, תשלומים, תקציב)</label></div>';
   });
   h+='</div>';
   if(FIN())h+='<div class="card" style="margin-bottom:12px"><b>חובת אימות דו-שלבי לכספים</b><div class="muted" style="margin:4px 0 8px">כשזה פעיל, מי שלא הפעיל אימות דו-שלבי לא יראה כספים. הפעל רק אחרי שכל מי שרואה כספים הפעיל אימות.</div><label class="chk"><input type="checkbox" data-finmfa="1"'+(SEC.finMfa==='on'?' checked':'')+'> חובה</label></div>';
@@ -2511,14 +2519,14 @@ function subscribe(){
 async function boot(session){
   if(!session){try{if(snapUid)localStorage.removeItem('feder_snap_'+snapUid);}catch(e){}AUTH={state:'login',uid:null,name:'',role:'',msg:'',ok:AUTH.ok||''};loaded={};render();return;}
   AUTH.uid=session.user.id;snapUid=AUTH.uid;
-  var r=await sb.from('profiles').select('name,role,finance_access').eq('id',AUTH.uid).maybeSingle();
+  var r=await sb.from('profiles').select('name,role,finance_access,expenses_access').eq('id',AUTH.uid).maybeSingle();
   var pr=r.data||{};
   AUTH.name=pr.name||'';AUTH.role=pr.role||'pending';
-  AUTH.fin=!!pr.finance_access&&(AUTH.role==='admin'||AUTH.role==='team'||AUTH.role==='ceo');
+  var stf=(AUTH.role==='admin'||AUTH.role==='team'||AUTH.role==='ceo');AUTH.fin=!!pr.finance_access&&stf;AUTH.exp=!!pr.expenses_access&&stf;
   if(AUTH.role==='pending'){AUTH.state='pending';render();return;}
   try{var aa=await sb.auth.mfa.getAuthenticatorAssuranceLevel();SEC.aal=aa.data&&aa.data.currentLevel;
     if(aa.data&&aa.data.nextLevel==='aal2'&&aa.data.currentLevel!=='aal2'){AUTH.state='mfa';AUTH.msg='';render();return;}}catch(e){}
-  if(!AUTH.fin){try{localStorage.removeItem('feder_snap_'+AUTH.uid);}catch(e){}}
+  if(!EXP()){try{localStorage.removeItem('feder_snap_'+AUTH.uid);}catch(e){}}
   AUTH.state='app';logLogin();
   if(AUTH.role==='ceo'&&!PENDING_OPEN)UI.view='ceo';
   if(AUTH.role!=='worker')snapLoad();

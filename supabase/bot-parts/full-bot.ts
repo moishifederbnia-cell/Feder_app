@@ -117,10 +117,10 @@ async function identify(from: string): Promise<Ctx | null> {
   let urole = boss ? "admin" : "worker";
   let fin = boss; // a number from ALLOWED_NUMBERS with no linked user keeps finance (nothing to check it against)
   if (member?.user_id) {
-    const { data: pr } = await db.from("profiles").select("role,finance_access").eq("id", member.user_id).maybeSingle();
+    const { data: pr } = await db.from("profiles").select("role,finance_access,expenses_access").eq("id", member.user_id).maybeSingle();
     role = pr && (pr.role === "admin" || pr.role === "team" || pr.role === "ceo") ? "staff" : "worker";
     urole = pr?.role || urole;
-    fin = role === "staff" && pr?.finance_access === true;
+    fin = role === "staff" && (pr?.finance_access === true || pr?.expenses_access === true);
   }
   return { from, role, lang: role === "worker" ? "ar" : "he", member, name: member ? member.name : "", team: T, urole, fin };
 }
@@ -1053,7 +1053,7 @@ async function handleAudio(c: Ctx, id: string): Promise<string> {
 // ---------- routing ----------
 async function route(c: Ctx, text: string, media: { id: string; video: boolean } | null, voice = false): Promise<string> {
   const t = text.trim();
-  if (c.role === "staff" && !media && /^\s*גרסה\s*$/.test(t)) return "גרסת הבוט: " + BOT_VERSION + "\nחתימת וואטסאפ: " + (WA_APP_SECRET ? "פעילה ✅" : "כבויה ⚠️ (חסר הסוד WA_APP_SECRET)") + "\nכספים בבוט: " + (c.fin ? "מותר לך" : "לא מורשה");
+  if (c.role === "staff" && !media && /^\s*גרסה\s*$/.test(t)) return "גרסת הבוט: " + BOT_VERSION + "\nחתימת וואטסאפ: " + (WA_APP_SECRET ? "פעילה ✅" : "כבויה ⚠️ (חסר הסוד WA_APP_SECRET)") + "\nכספים בבוט: " + (c.fin ? "הוצאות וקבלות מותר לך" : "לא מורשה");
   if (!media && t) { const pre = await preRoute(c, t); if (pre) return pre; }
   // image/video waiting for the missing detail (usually the project)
   let tt = t;
@@ -1491,7 +1491,7 @@ async function runCron(force?: string) {
       await stateSet(k, "1");
       const txt = await weeklyReport(today, pm, true);
       const txtNoFin = await weeklyReport(today, pm, false);
-      const { data: finRows } = await db.from("profiles").select("id").eq("finance_access", true);
+      const { data: finRows } = await db.from("profiles").select("id").or("finance_access.eq.true,expenses_access.eq.true");
       const finSet = new Set((finRows || []).map((x: any) => x.id));
       for (const p of people.filter((x) => x.urole === "admin" || x.urole === "team" || x.urole === "ceo")) {
         await waSend(p.intl, (p.user_id ? finSet.has(p.user_id) : ALLOWED.includes(p.intl)) ? txt : txtNoFin, { name: TPL.update, lang: "he", params: ["סיכום שבועי", "הדוח השבועי של כל הפרויקטים מוכן"], payload: "more" });

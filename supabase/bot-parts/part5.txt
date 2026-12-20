@@ -110,7 +110,7 @@ async function handleAudio(c: Ctx, id: string): Promise<string> {
 // ---------- routing ----------
 async function route(c: Ctx, text: string, media: { id: string; video: boolean } | null, voice = false): Promise<string> {
   const t = text.trim();
-  if (c.role === "staff" && !media && /^\s*גרסה\s*$/.test(t)) return "גרסת הבוט: " + BOT_VERSION + "\nחתימת וואטסאפ: " + (WA_APP_SECRET ? "פעילה ✅" : "כבויה ⚠️ (חסר הסוד WA_APP_SECRET)") + "\nכספים בבוט: " + (c.fin ? "מותר לך" : "לא מורשה");
+  if (c.role === "staff" && !media && /^\s*גרסה\s*$/.test(t)) return "גרסת הבוט: " + BOT_VERSION + "\nחתימת וואטסאפ: " + (WA_APP_SECRET ? "פעילה ✅" : "כבויה ⚠️ (חסר הסוד WA_APP_SECRET)") + "\nכספים בבוט: " + (c.fin ? "הוצאות וקבלות מותר לך" : "לא מורשה");
   if (!media && t) { const pre = await preRoute(c, t); if (pre) return pre; }
   // image/video waiting for the missing detail (usually the project)
   let tt = t;

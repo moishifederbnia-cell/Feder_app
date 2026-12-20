@@ -117,10 +117,10 @@ async function identify(from: string): Promise<Ctx | null> {
   let urole = boss ? "admin" : "worker";
   let fin = boss; // a number from ALLOWED_NUMBERS with no linked user keeps finance (nothing to check it against)
   if (member?.user_id) {
-    const { data: pr } = await db.from("profiles").select("role,finance_access").eq("id", member.user_id).maybeSingle();
+    const { data: pr } = await db.from("profiles").select("role,finance_access,expenses_access").eq("id", member.user_id).maybeSingle();
     role = pr && (pr.role === "admin" || pr.role === "team" || pr.role === "ceo") ? "staff" : "worker";
     urole = pr?.role || urole;
-    fin = role === "staff" && pr?.finance_access === true;
+    fin = role === "staff" && (pr?.finance_access === true || pr?.expenses_access === true);
   }
   return { from, role, lang: role === "worker" ? "ar" : "he", member, name: member ? member.name : "", team: T, urole, fin };
 }

@@ -623,7 +623,8 @@ alter table sec_migrations enable row level security;
 create table if not exists app_settings (key text primary key, value text);
 alter table app_settings enable row level security;   -- בלי מדיניות = רק שרת
 
-alter table profiles add column if not exists finance_access boolean not null default false;
+alter table profiles add column if not exists finance_access boolean not null default false;   -- כספים מלאים (הצעות, תשלומי לקוח, תקציב, מחירים)
+alter table profiles add column if not exists expenses_access boolean not null default false;  -- הוצאות וקבלות בלבד
 
 -- מי רשאי לראות כספים. אם הוגדר fin_mfa=on נדרש גם אימות דו-שלבי (aal2).
 create or replace function is_finance() returns boolean
@@ -632,10 +633,15 @@ language sql security definer stable set search_path = public as $$
     and ( coalesce((select value from app_settings where key = 'fin_mfa'), 'off') <> 'on'
           or coalesce(auth.jwt() ->> 'aal', '') = 'aal2' ) $$;
 
+-- הוצאות וקבלות: כספים מלאים או הרשאת הוצאות
+create or replace function is_expenses() returns boolean
+language sql security definer stable set search_path = public as $$
+  select is_finance() or exists(select 1 from profiles p where p.id = auth.uid() and p.role in ('admin','team','ceo') and p.expenses_access) $$;
+
 -- העברה חד-פעמית: משמרת את המצב הקיים (כל אדמין/צוות/מנכ"ל נשאר עם כספים) עד שמכבים ידנית
 do $$ begin
   if not exists (select 1 from sec_migrations where key = 'finance_flag_v1') then
-    update profiles set finance_access = true where role in ('admin','team','ceo');
+    update profiles set finance_access = true, expenses_access = true where role in ('admin','team','ceo');
     insert into sec_migrations(key) values ('finance_flag_v1');
   end if;
 end $$;
@@ -708,10 +714,10 @@ do $$ begin
   end if;
 end $$;
 
--- טבלאות כספים מלאות: הוצאות ותשלומים רק למי שרואה כספים (הנהלת חשבונות ולקוח נשארים כמו קודם)
+-- הוצאות: למי שיש לו הרשאת הוצאות או כספים מלאים. תשלומי לקוח: כספים מלאים בלבד (הנהלת חשבונות ולקוח נשארים כמו קודם)
 drop policy if exists "staff all" on expenses;
 drop policy if exists "finance all" on expenses;
-create policy "finance all" on expenses for all using (is_finance()) with check (is_finance());
+create policy "finance all" on expenses for all using (is_expenses()) with check (is_expenses());
 drop policy if exists "staff all" on payments;
 drop policy if exists "finance all" on payments;
 create policy "finance all" on payments for all using (is_finance()) with check (is_finance());
@@ -723,8 +729,11 @@ begin
   if auth.uid() is not null and NEW.finance_access and not coalesce(OLD.finance_access, false) and not is_finance() then
     raise exception 'only a finance user can grant finance access';
   end if;
-  if auth.uid() is not null and NEW.finance_access and NEW.role not in ('admin','team','ceo') then
-    NEW.finance_access := false;
+  if auth.uid() is not null and NEW.expenses_access and not coalesce(OLD.expenses_access, false) and not is_finance() then
+    raise exception 'only a finance user can grant expenses access';
+  end if;
+  if auth.uid() is not null and NEW.role not in ('admin','team','ceo') then
+    NEW.finance_access := false; NEW.expenses_access := false;
   end if;
   return NEW;
 end $$;
@@ -739,7 +748,16 @@ begin
   if auth.uid() is null then raise exception 'not allowed'; end if;
   if on_off and not is_finance() then raise exception 'only a finance user can grant finance access'; end if;
   if not on_off and target <> auth.uid() and not is_finance() then raise exception 'not allowed'; end if;
-  update profiles set finance_access = (on_off and role in ('admin','team','ceo')) where id = target;
+  update profiles set finance_access = (on_off and role in ('admin','team','ceo')), expenses_access = case when on_off and role in ('admin','team','ceo') then true else expenses_access end where id = target;
+end $$;
+
+create or replace function set_expenses_access(target uuid, on_off boolean) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'not allowed'; end if;
+  if on_off and not is_finance() then raise exception 'only a finance user can grant expenses access'; end if;
+  if not on_off and target <> auth.uid() and not is_finance() then raise exception 'not allowed'; end if;
+  update profiles set expenses_access = (on_off and role in ('admin','team','ceo')) where id = target;
 end $$;
 
 -- הפעלה/כיבוי של חובת אימות דו-שלבי לכספים (רק מי שרואה כספים)
@@ -779,9 +797,10 @@ declare j jsonb; o jsonb; sens boolean := coalesce(TG_ARGV[0] = 'sens', false); 
 begin
   if TG_OP = 'DELETE' then j := to_jsonb(OLD); else j := to_jsonb(NEW); end if;
   if TG_TABLE_NAME = 'profiles' then
-    if TG_OP = 'UPDATE' and OLD.role is not distinct from NEW.role and OLD.finance_access is not distinct from NEW.finance_access then return NEW; end if;
+    if TG_OP = 'UPDATE' and OLD.role is not distinct from NEW.role and OLD.finance_access is not distinct from NEW.finance_access and OLD.expenses_access is not distinct from NEW.expenses_access then return NEW; end if;
     d := jsonb_build_object('role_old', case when TG_OP='UPDATE' then OLD.role end, 'role_new', case when TG_OP<>'DELETE' then NEW.role end,
-                            'fin_old', case when TG_OP='UPDATE' then OLD.finance_access end, 'fin_new', case when TG_OP<>'DELETE' then NEW.finance_access end);
+                            'fin_old', case when TG_OP='UPDATE' then OLD.finance_access end, 'fin_new', case when TG_OP<>'DELETE' then NEW.finance_access end,
+                            'exp_old', case when TG_OP='UPDATE' then OLD.expenses_access end, 'exp_new', case when TG_OP<>'DELETE' then NEW.expenses_access end);
   elsif sens then
     d := jsonb_build_object('old', case when TG_OP<>'INSERT' then to_jsonb(OLD) end, 'new', case when TG_OP<>'DELETE' then to_jsonb(NEW) end);
   else
@@ -844,7 +863,7 @@ begin
   end if;
 end $$;
 
-revoke execute on function set_finance_access(uuid, boolean), set_fin_mfa(boolean), fin_mfa_state(), log_event(text, text) from public, anon;
-grant execute on function is_finance() to anon;
-grant execute on function is_finance(), set_finance_access(uuid, boolean), set_fin_mfa(boolean), fin_mfa_state(), log_event(text, text) to authenticated;
+revoke execute on function set_expenses_access(uuid, boolean), set_finance_access(uuid, boolean), set_fin_mfa(boolean), fin_mfa_state(), log_event(text, text) from public, anon;
+grant execute on function is_finance(), is_expenses() to anon;
+grant execute on function is_finance(), is_expenses(), set_expenses_access(uuid, boolean), set_finance_access(uuid, boolean), set_fin_mfa(boolean), fin_mfa_state(), log_event(text, text) to authenticated;
 revoke execute on function divert_fin(), cleanup_fin(), guard_finance_flag(), audit_row(), audit_fin() from public, anon, authenticated;

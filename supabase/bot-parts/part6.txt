@@ -227,7 +227,7 @@ async function runCron(force?: string) {
       await stateSet(k, "1");
       const txt = await weeklyReport(today, pm, true);
       const txtNoFin = await weeklyReport(today, pm, false);
-      const { data: finRows } = await db.from("profiles").select("id").eq("finance_access", true);
+      const { data: finRows } = await db.from("profiles").select("id").or("finance_access.eq.true,expenses_access.eq.true");
       const finSet = new Set((finRows || []).map((x: any) => x.id));
       for (const p of people.filter((x) => x.urole === "admin" || x.urole === "team" || x.urole === "ceo")) {
         await waSend(p.intl, (p.user_id ? finSet.has(p.user_id) : ALLOWED.includes(p.intl)) ? txt : txtNoFin, { name: TPL.update, lang: "he", params: ["סיכום שבועי", "הדוח השבועי של כל הפרויקטים מוכן"], payload: "more" });
