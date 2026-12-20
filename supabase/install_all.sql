@@ -684,7 +684,6 @@ begin delete from fin_values where tbl = TG_TABLE_NAME and row_id = OLD.id; retu
 do $$ begin
   if not exists (select 1 from sec_migrations where key = 'fin_values_v1') then
     insert into fin_values select 'projects', id, 'budget', budget from projects where budget is not null on conflict do nothing;
-    insert into fin_values select 'change_requests', id, 'price', price from change_requests where price is not null on conflict do nothing;
     insert into fin_values select 'leads', id, 'quote_amount', quote_amount from leads where quote_amount is not null on conflict do nothing;
     insert into fin_values select 'leads', id, 'subcontractor_quote', subcontractor_quote from leads where subcontractor_quote is not null on conflict do nothing;
     insert into sec_migrations(key) values ('fin_values_v1');
@@ -693,14 +692,10 @@ end $$;
 
 drop trigger if exists trg_fin_projects on projects;
 create trigger trg_fin_projects before insert or update on projects for each row execute function divert_fin('budget');
-drop trigger if exists trg_fin_change on change_requests;
-create trigger trg_fin_change before insert or update on change_requests for each row execute function divert_fin('price');
 drop trigger if exists trg_fin_leads on leads;
 create trigger trg_fin_leads before insert or update on leads for each row execute function divert_fin('quote_amount','subcontractor_quote');
 drop trigger if exists trg_fin_clean_p on projects;
 create trigger trg_fin_clean_p after delete on projects for each row execute function cleanup_fin();
-drop trigger if exists trg_fin_clean_c on change_requests;
-create trigger trg_fin_clean_c after delete on change_requests for each row execute function cleanup_fin();
 drop trigger if exists trg_fin_clean_l on leads;
 create trigger trg_fin_clean_l after delete on leads for each row execute function cleanup_fin();
 
@@ -708,7 +703,6 @@ create trigger trg_fin_clean_l after delete on leads for each row execute functi
 do $$ begin
   if not exists (select 1 from sec_migrations where key = 'fin_null_v1') then
     update projects set budget = null where budget is not null;
-    update change_requests set price = null where price is not null;
     update leads set quote_amount = null, subcontractor_quote = null where quote_amount is not null or subcontractor_quote is not null;
     insert into sec_migrations(key) values ('fin_null_v1');
   end if;
@@ -721,6 +715,14 @@ create policy "finance all" on expenses for all using (is_expenses()) with check
 drop policy if exists "staff all" on payments;
 drop policy if exists "finance all" on payments;
 create policy "finance all" on payments for all using (is_finance()) with check (is_finance());
+
+-- בקשות שינוי (כוללות מחיר שהלקוח רואה): שורות מלאות רק למי שרואה כספים מלאים ולקוח; שאר הצוות רואה בלי מחיר
+drop policy if exists "staff all" on change_requests;
+drop policy if exists "finance all" on change_requests;
+create policy "finance all" on change_requests for all using (is_finance()) with check (is_finance());
+create or replace function staff_change_requests_no_price() returns table(id uuid, project_id uuid, body text, status text, reply text, client_ok boolean, created_at timestamptz)
+language sql security definer stable set search_path = public as $$
+  select c.id, c.project_id, c.body, c.status, c.reply, c.client_ok, c.created_at from change_requests c where is_staff() and not is_finance() $$;
 
 -- הגנה: רק מי שרואה כספים יכול להעניק גישה לכספים (שרת/עורך SQL של הבעלים מותר)
 create or replace function guard_finance_flag() returns trigger
@@ -863,6 +865,8 @@ begin
   end if;
 end $$;
 
+revoke execute on function staff_change_requests_no_price() from public, anon;
+grant execute on function staff_change_requests_no_price() to authenticated;
 revoke execute on function set_expenses_access(uuid, boolean), set_finance_access(uuid, boolean), set_fin_mfa(boolean), fin_mfa_state(), log_event(text, text) from public, anon;
 grant execute on function is_finance(), is_expenses() to anon;
 grant execute on function is_finance(), is_expenses(), set_expenses_access(uuid, boolean), set_finance_access(uuid, boolean), set_fin_mfa(boolean), fin_mfa_state(), log_event(text, text) to authenticated;

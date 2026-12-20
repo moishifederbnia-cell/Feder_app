@@ -9,7 +9,7 @@ var S={plans:[],projects:[],tasks:[],expenses:[],suppliers:[],orders:[],docs:[],
 var loaded={};
 var AUTH={state:'loading',uid:null,name:'',role:'',msg:'',ok:'',fin:false,exp:false};
 var FINKEYS={budget:1,amount:1,price:1,quote_amount:1,subcontractor_quote:1};
-var FIN_TBLS={projects:1,change_requests:1,leads:1};
+var FIN_TBLS={projects:1,leads:1};
 var SEC={mfa:null,enroll:null,msg:'',logs:null,finMfa:'off',factorId:null};
 function FIN(){return !!AUTH.fin;}
 function EXP(){return !!(AUTH.fin||AUTH.exp);}
@@ -2406,6 +2406,7 @@ function snapLoad(){
 async function loadTable(t){
   var q=sb.from(t).select('*');
   var r=(t==='client_projects'||t==='worker_access')?await q:await q.order('created_at',{ascending:false});
+  if(t==='change_requests'&&!FIN()&&isStaff()){var cr=await sb.rpc('staff_change_requests_no_price');r={data:cr.data||[],error:cr.error};}
   if(!r.error&&FIN_TBLS[t]&&FIN()){
     try{var fr=await sb.from('fin_values').select('row_id,col,val').eq('tbl',t);
       if(!fr.error&&fr.data){var fm={};fr.data.forEach(function(x){(fm[x.row_id]=fm[x.row_id]||{})[x.col]=x.val;});r.data=r.data.map(function(row){return fm[row.id]?Object.assign({},row,fm[row.id]):row;});}}catch(e){}
