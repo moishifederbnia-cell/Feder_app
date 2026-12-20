@@ -97,7 +97,8 @@ a{color:var(--link)}
 .demo button{flex:none;min-height:40px;padding:0 14px;border-radius:10px;border:2px solid var(--info-ink);background:transparent;color:var(--info-ink);font-weight:700}
 .nav{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);z-index:5;padding-bottom:env(safe-area-inset-bottom,0px)}
 .nav .wrap{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding-block:0}
-.nav button{position:relative;height:66px;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;font-weight:500;color:var(--muted)}
+.nav button{position:relative;height:68px;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:7px;gap:3px;font-size:12px;line-height:1.1;font-weight:500;color:var(--muted)}
+.nav button svg{flex:none;width:24px;height:24px}
 .nav button[aria-current="page"]{color:var(--link);font-weight:800}
 .scrim{position:fixed;inset:0;background:rgba(10,16,24,.55);z-index:20}
 .sheet{position:fixed;left:0;right:0;bottom:0;width:min(100%,560px);margin-inline:auto;max-height:92vh;overflow:auto;background:var(--surface);border-radius:20px 20px 0 0;z-index:21;padding:18px max(16px,env(safe-area-inset-left,0px)) calc(18px + env(safe-area-inset-bottom,0px))}
@@ -577,4 +578,24 @@ html,body{overflow-x:clip}
 @media (min-width:1400px){
   .stack{grid-template-columns:repeat(2,minmax(360px,1fr))}
   .ceo .stack{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+/* compact weather on phones so today's work stays near the top */
+@media (max-width:700px){
+  .wxw{padding:10px 12px;margin:10px 0;border-radius:16px}
+  .wxnow{gap:8px}
+  .wxnow>svg{width:40px;height:40px}
+  .wxt b{font-size:27px}
+  .wxt span{font-size:12.5px}
+  .wxloc{font-size:13px}
+  .wxloc small{font-size:11px;max-width:120px}
+  .wxdays{margin-top:7px;gap:4px}
+  .wxd{padding:4px 1px;font-size:11px;border-radius:9px}
+  .wxd svg{width:22px;height:22px}
+  .wxd b{font-size:13.5px}
+}
+/* desktop icon rail must scroll when the window is short */
+@media (min-width:1024px){
+  .nav{overflow:hidden}
+  .nav .wrap{height:100%;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-bottom:14px}
+  .nav button{flex:none}
 }
