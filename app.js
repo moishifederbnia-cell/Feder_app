@@ -20,7 +20,7 @@ var LOGO='icons/logo-greige.svg';
 var LOGO_LIGHT='icons/logo-blue.svg';
 var PHOTO={};
 var GCLIENT='1063410484052-87j7o27ouilgpomismvuvq3l8ov0o9g2.apps.googleusercontent.com';
-var G={token:null,exp:0,events:[],range:'',loading:false,err:''};
+var G={token:null,exp:0,events:[],range:'',loading:false,err:'',srv:false,linked:false};
 function lsGet(k){try{return localStorage.getItem(k);}catch(e){return null;}}
 function lsSet(k,v){try{localStorage.setItem(k,v);}catch(e){}}
 function gReady(){return !!G.token&&Date.now()<G.exp;}
@@ -37,11 +37,47 @@ function gRequest(silent){
     error_callback:function(){if(!silent){G.err='החיבור ליומן גוגל בוטל או נחסם.';render();}}});
   tc.requestAccessToken({prompt:silent?'none':(gWasConnected()?'':'consent')});
 }
-function gConnect(){gRequest(false);}
+/* permanent connection: the server (gcal-auth) keeps the long-lived key and hands out one-hour tokens.
+   G.srv=false (function or secret not set up yet) keeps the old browser-only way. */
+var GCAL_URL=SUPABASE_URL+'/functions/v1/gcal-auth';
+async function gServer(action,extra){
+  var uid=AUTH.uid,s=(await sb.auth.getSession()).data.session;
+  if(!s||s.user.id!==uid)throw {code:'auth'};
+  var r=await fetch(GCAL_URL,{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_KEY,'Authorization':'Bearer '+s.access_token},body:JSON.stringify(Object.assign({action:action},extra||{}))});
+  var d=await r.json().catch(function(){return {};});
+  if(AUTH.uid!==uid)throw {code:'auth'};
+  d.status=r.status;return d;
+}
+function gUse(d){G.token=d.access_token;G.exp=Date.now()+((d.expires_in||3600)-60)*1000;G.err='';lsSet('feder_gcal','1');gSave();G.range='';render();}
+function gForget(){try{localStorage.removeItem('feder_gtok');}catch(e){}G.token=null;G.exp=0;G.events=[];G.range='';lsSet('feder_gcal','0');}
+async function gServerToken(){
+  try{
+    var d=await gServer('token');
+    if(d.configured===false||d.status===404)G.srv=false;
+    else if(d.configured){G.srv=true;G.linked=!!d.connected;if(d.access_token)gUse(d);else render();}
+  }catch(e){/* no network: keep what we have, try again later */}
+}
+function gConnect(){
+  if(!G.srv){gRequest(false);return;}
+  if(!(window.google&&google.accounts&&google.accounts.oauth2)){G.err='שירות הכניסה של גוגל עדיין לא נטען. נסה שוב בעוד רגע.';render();return;}
+  google.accounts.oauth2.initCodeClient({client_id:GCLIENT,scope:'https://www.googleapis.com/auth/calendar.events',ux_mode:'popup',
+    callback:async function(r){
+      if(!r||!r.code){G.err='החיבור ליומן גוגל לא הושלם.';render();return;}
+      try{
+        var d=await gServer('connect',{code:r.code});
+        if(d.access_token){G.linked=true;gUse(d);return;}
+        G.err=d.error==='again'?'כמעט סיימנו: גוגל צריכה אישור חדש. לחץ שוב על חיבור היומן.':d.error==='scope'?'לא סומנה הרשאה ליומן. לחץ שוב וסמן את תיבת היומן.':'החיבור ליומן גוגל לא הושלם. נסה שוב.';
+      }catch(e){G.err='החיבור ליומן גוגל לא הושלם. נסה שוב.';}
+      render();
+    },
+    error_callback:function(){G.err='החיבור ליומן גוגל בוטל או נחסם.';render();}}).requestCode();
+}
 var gSilentAt=0;
 function gSilent(){
-  if(!gWasConnected()||gReady()||Date.now()-gSilentAt<60000)return;
+  if(G.srv?!G.linked:!gWasConnected())return;
+  if(gReady()||Date.now()-gSilentAt<60000)return;
   gSilentAt=Date.now();
+  if(G.srv){gServerToken();return;}
   var tries=0,t=setInterval(function(){
     tries++;
     if(window.google&&google.accounts&&google.accounts.oauth2){clearInterval(t);gRequest(true);}
@@ -49,7 +85,14 @@ function gSilent(){
   },300);
 }
 document.addEventListener('click',function(){if(!gReady())gSilent();},true);
-function gDisconnect(){try{localStorage.removeItem('feder_gtok');}catch(e){}G.token=null;G.exp=0;G.events=[];G.range='';lsSet('feder_gcal','0');render();}
+async function gDisconnect(){
+  if(G.srv&&G.linked){
+    var ok=false;try{ok=(await gServer('disconnect')).connected===false;}catch(e){}
+    if(!ok){G.err='הניתוק לא הצליח. נסה שוב.';render();return;}
+    G.linked=false;
+  }
+  gForget();render();
+}
 function gApi(method,path,body){
   return fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events'+path,{method:method,headers:{'Authorization':'Bearer '+G.token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined}).then(function(res){
     if(res.status===401){G.token=null;G.exp=0;try{localStorage.removeItem('feder_gtok');}catch(e){}throw {code:'auth'};}
@@ -59,6 +102,7 @@ function gApi(method,path,body){
 }
 function gMonthKey(){var m=(UI.view==='calendar'&&UI.calMonth)?UI.calMonth:new Date();return m.getFullYear()+'-'+m.getMonth();}
 function gEnsure(){
+  if(G.srv&&G.linked&&!gReady())gSilent();
   if(!gReady()||G.loading||(UI.view!=='calendar'&&UI.view!=='home'))return;
   if(G.range===gMonthKey())return;
   gLoad();
@@ -2529,7 +2573,7 @@ function subscribe(){
   }catch(e){}
 }
 async function boot(session){
-  if(!session){try{if(snapUid)localStorage.removeItem('feder_snap_'+snapUid);}catch(e){}AUTH={state:'login',uid:null,name:'',role:'',msg:'',ok:AUTH.ok||''};loaded={};render();return;}
+  if(!session){gForget();G.srv=false;G.linked=false;try{if(snapUid)localStorage.removeItem('feder_snap_'+snapUid);}catch(e){}AUTH={state:'login',uid:null,name:'',role:'',msg:'',ok:AUTH.ok||''};loaded={};render();return;}
   AUTH.uid=session.user.id;snapUid=AUTH.uid;
   var r=await sb.from('profiles').select('name,role,finance_access,expenses_access').eq('id',AUTH.uid).maybeSingle();
   var pr=r.data||{};
@@ -2545,7 +2589,7 @@ async function boot(session){
   if(AUTH.role!=='worker')snapLoad();
   render();
   if(AUTH.role==='worker'){await loadWorker();runPendingOpen();return;}
-  gRestore();
+  gRestore();if(isStaff()&&!(G.srv&&gReady()))gServerToken();
   await loadAll();loadBell();subscribe();runPendingOpen();setTimeout(wxCheck,1500);
 }
 sb.auth.onAuthStateChange(function(ev,session){
