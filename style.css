@@ -601,3 +601,4 @@ html,body{overflow-x:clip}
 }
 
 @media print{body.printing-infra .csec:not(#c_infra),body.printing-infra .cmenu{display:none!important}body.printing-infra #c_infra .docs{grid-template-columns:repeat(2,1fr)}body.printing-infra #c_infra .card{break-inside:avoid;box-shadow:none;border:1px solid #ddd}}
+.sgt{flex-wrap:wrap}.sgt small{flex:1 0 100%;font-size:12px;opacity:.75;text-align:start}

@@ -1195,8 +1195,8 @@ function vWorker(){
   }
   h+='<div class="card pull stat"><div class="k">مهام مفتوحة</div><div class="v">'+open.length+'</div></div>';
   var wstages=(WK.stages||[]).filter(function(r){return !WK.proj||r.project_id===WK.proj;});
-  if(wstages.length)h+='<div class="sec"><h2>مراحل العمل</h2></div><div class="stack">'+wstages.map(function(r){return '<div class="item"><div class="main"><div class="t">'+esc(r.title_ar||r.title)+'</div><div class="muted">'+esc(r.project_name_ar||r.project_name||'')+' · '+Math.round(Number(r.pct)||0)+'%'+(r.requires_infrastructure_doc?' · يلزم توثيق البنية التحتية قبل الإغلاق':'')+'</div></div>'+chip(Number(r.pct)>=100?'ok':'neutral',Number(r.pct)>=100?'اكتملت':'قيد العمل')+'</div>';}).join('')+'</div>';
-  h+='<div class="card" style="margin-top:12px"><b>تحديث أسبوعي</b><div class="muted" style="margin:4px 0 8px">اكتب ما اكتمل، ما توقف، وما العمل الأسبوع القادم. موشي يعتمد التحديث نهائياً.</div><textarea id="wweekly" rows="3" placeholder="اكتمل... / توقف بسبب... / الأسبوع القادم..."></textarea><button class="btn btn-accent" style="width:100%;margin-top:8px" data-act="wweekly">إرسال لمواشي</button></div>';
+  if(wstages.length)h+='<div class="sec"><h2>مراحل العمل</h2></div><div class="stack">'+wstages.map(function(r){return '<div class="item"><div class="main"><div class="t">'+esc(r.title_ar||r.title)+'</div><div class="muted">'+esc(r.project_name_ar||r.project_name||'')+' · '+Math.round(Number(r.pct)||0)+'%'+(r.requires_infrastructure_doc?' · يلزم توثيق البنية التحتية قبل الإغلاق':'')+'</div></div>'+chip(Number(r.pct)>=100?'ok':'neutral',Number(r.pct)>=100?'اكتملت':Number(r.pct)>0?'قيد العمل':'لم تبدأ')+'</div>';}).join('')+'</div>';
+  h+='<div class="card" style="margin-top:12px"><b>تحديث أسبوعي</b><div class="muted" style="margin:4px 0 8px">اكتب ما اكتمل، ما توقف، وما العمل الأسبوع القادم. موشي يعتمد التحديث نهائياً.</div><div class="fld" style="margin:0"><label class="sr" for="wweekly">تحديث أسبوعي</label><textarea id="wweekly" rows="3" placeholder="اكتمل... / توقف بسبب... / الأسبوع القادم..."></textarea></div><button class="btn btn-accent" style="width:100%;margin-top:8px" data-act="wweekly">إرسال إلى موشي</button></div>';
   if(!pushOn()&&pushSupported())h+='<div class="card" style="margin-top:12px"><b>الإشعارات</b><div class="muted" style="margin:4px 0 8px">فعّل الإشعارات لتصلك المهام الجديدة.</div><button class="btn btn-accent" data-act="pushon">تفعيل الإشعارات</button><div class="muted" id="pushst" style="margin-top:6px"></div></div>';
   h+=''
   h+='<div class="filters" style="margin-top:8px"><button class="fchip" data-act="wproj" data-id="" aria-pressed="'+(!WK.proj)+'">كل المشاريع</button>'+WK.projects.map(function(p){return '<button class="fchip" data-act="wproj" data-id="'+esc(p.id)+'" aria-pressed="'+(WK.proj===p.id)+'">'+esc(p.name_ar||p.name)+(p.name_ar&&p.name&&p.name_ar!==p.name?' · '+esc(p.name):'')+'</button>';}).join('')+'</div>';
@@ -1211,7 +1211,7 @@ function vWorker(){
     h+='<div style="text-align:center;margin:18px 0 6px"><button class="link" data-act="wshowdone">'+(WK.showDone?'إخفاء المنجزة':'عرض المهام المنجزة ('+done.length+')')+'</button></div>';
     if(WK.showDone)h+='<div class="stack">'+done.map(row).join('')+'</div>';
   }
-  return h+'<div style="text-align:center;margin:26px 0 8px"><button class="link" data-act="logout">تسجيل الخروج</button></div><div class="muted" style="text-align:center;font-size:12px">v54</div></main>';
+  return h+'<div style="text-align:center;margin:26px 0 8px"><button class="link" data-act="logout">تسجيل الخروج</button></div><div class="muted" style="text-align:center;font-size:12px">v62</div></main>';
 }
 
 /* client (restricted) view */
@@ -2165,6 +2165,7 @@ function sSummary(p){
   return {act:act,exp:exp,late:block.length>0,now:now,block:block,next:next,cw:cw,weeks:sWeeks(p),lateStages:lateStages,confidence:confidence};
 }
 function sLineHtml(sm){
+  if(!isStaff())return '<div class="sline" role="img" aria-label="ביצוע '+sm.act+' אחוז"><i style="width:'+Math.max(2,sm.act)+'%"></i></div><div class="muted" style="margin-top:6px">'+sm.act+'% בוצע</div>';
   return '<div class="sline" role="img" aria-label="ביצוע '+sm.act+' אחוז, היעד להיום '+sm.exp+' אחוז"><i class="'+(sm.act<sm.exp?'late':'')+'" style="width:'+Math.max(2,sm.act)+'%"></i><b style="inset-inline-start:'+Math.min(99,sm.exp)+'%"></b></div>'+
     '<div class="slegend"><span>הפס = ביצוע בפועל</span><span>הקו = איפה צריך להיות היום</span></div>';
 }
@@ -2181,7 +2182,7 @@ function sGrid(p,opts){
     h+='<div class="sgsec">'+esc(sec[1])+'</div>';
     list.forEach(function(r){
       var st=sRowState(p,r),t=sTargets(r);
-      h+='<'+(opts.edit?'button type="button" data-act="sedit" data-id="'+esc(r.id)+'"':'div')+' class="sgr" style="'+cols+'"><div class="sgt"><span>'+esc(r.title)+'</span>'+(r.milestone?'<em class="urg">אבן דרך</em>':'')+(r.urgent?'<em class="urg">מיידי</em>':'')+'<span class="muted" style="display:block;font-size:12px">'+stagePct(r)+'% · ביטחון '+stageConfidence(p,r)+(stageBlockedByDep(r)?' · מחכה לשלב קודם':'')+'</span></div>';
+      h+='<'+(opts.edit?'button type="button" data-act="sedit" data-id="'+esc(r.id)+'"':'div')+' class="sgr" style="'+cols+'"><div class="sgt"><span>'+esc(r.title)+'</span>'+(r.milestone&&!opts.compact?'<em class="urg">אבן דרך</em>':'')+(r.urgent?'<em class="urg">מיידי</em>':'')+(r.section==='client'?'':'<small>'+stagePct(r)+'%'+(opts.compact?'':' · ביטחון '+stageConfidence(p,r))+(stageBlockedByDep(r)&&stagePct(r)<100?' · '+(opts.compact?'ממתין':'מחכה לשלב קודם'):'')+'</small>')+'</div>';
       for(var w=1;w<=W;w++){
         var has=Object.prototype.hasOwnProperty.call(t,String(w)),cell='';
         if(has){
@@ -2190,7 +2191,7 @@ function sGrid(p,opts){
           else{
             var tv=t[w],lab=tv==null||tv===''?'':tv+'%';
             if(w===cw&&sHasPct(r)&&tv!=null&&tv!=='')lab=opts.compact?st.act+'%':(st.act)+'% / '+tv+'%';
-            else if(w<cw&&tv!=null&&tv!=='')lab=st.act+'% / יעד '+tv+'%'+(st.act>=+tv?' ✓':'');
+            else if(w<cw&&tv!=null&&tv!=='')lab=opts.compact?(st.act>=+tv?tv+'% ✓':st.act+'%'):st.act+'% / יעד '+tv+'%'+(st.act>=+tv?' ✓':'');
             var lateCell=st.late&&w<=cw;
             cell='<span class="sbar2'+(lateCell?' late':'')+(w>cw?' fut':'')+'" dir="ltr">'+esc(lab)+'</span>';
           }
@@ -2973,7 +2974,7 @@ function subscribe(){
   }catch(e){}
 }
 async function boot(session){
-  if(!session){gForget();G.srv=false;G.linked=false;try{if(snapUid)localStorage.removeItem('feder_snap_'+snapUid);}catch(e){}AUTH={state:'login',uid:null,name:'',role:'',msg:'',ok:AUTH.ok||''};loaded={};render();return;}
+  if(!session){gForget();UI.view='home';UI.tab='tasks';UI.projectId=null;UI.clientProject=null;UI.infraQ='';UI.infraSys='';WK.ok=false;WK.tasks=[];WK.stages=[];WK.proj='';G.srv=false;G.linked=false;try{if(snapUid)localStorage.removeItem('feder_snap_'+snapUid);}catch(e){}AUTH={state:'login',uid:null,name:'',role:'',msg:'',ok:AUTH.ok||''};loaded={};render();return;}
   AUTH.uid=session.user.id;snapUid=AUTH.uid;
   var r=await sb.from('profiles').select('name,role,finance_access,expenses_access').eq('id',AUTH.uid).maybeSingle();
   var pr=r.data||{};
