@@ -871,3 +871,15 @@ revoke execute on function set_expenses_access(uuid, boolean), set_finance_acces
 grant execute on function is_finance(), is_expenses() to anon;
 grant execute on function is_finance(), is_expenses(), set_expenses_access(uuid, boolean), set_finance_access(uuid, boolean), set_fin_mfa(boolean), fin_mfa_state(), log_event(text, text) to authenticated;
 revoke execute on function divert_fin(), cleanup_fin(), guard_finance_flag(), audit_row(), audit_fin() from public, anon, authenticated;
+
+-- ===================== part35_google_tokens.sql (20.12.26) =====================
+-- חיבור קבוע ליומן גוגל. טבלה חדשה בלבד, לא נוגע בנתונים קיימים. בטוח להרצה חוזרת.
+-- רק פונקציית השרת gcal-auth ניגשת אליה. אין שום גישה מהאפליקציה, גם לא לאדמין.
+create table if not exists google_tokens (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  refresh_token text not null,
+  updated_at timestamptz not null default now()
+);
+alter table google_tokens enable row level security;
+revoke all on google_tokens from public, anon, authenticated;
+grant select, insert, update, delete on google_tokens to service_role;
