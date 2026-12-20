@@ -7,7 +7,12 @@ var sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSess
 var TABLES=['projects','tasks','expenses','suppliers','orders','docs','messages','events','profiles','client_projects','plans','team_members','project_suppliers','supplier_docs','worker_access','gantt_items','sched_rows','resp_items','payments','change_requests','leads'];
 var S={plans:[],projects:[],tasks:[],expenses:[],suppliers:[],orders:[],docs:[],messages:[],events:[],profiles:[],client_projects:[],team_members:[],project_suppliers:[],supplier_docs:[],worker_access:[],gantt_items:[],sched_rows:[],resp_items:[],payments:[],change_requests:[],leads:[]};
 var loaded={};
-var AUTH={state:'loading',uid:null,name:'',role:'',msg:'',ok:''};
+var AUTH={state:'loading',uid:null,name:'',role:'',msg:'',ok:'',fin:false};
+var FINKEYS={budget:1,amount:1,price:1,quote_amount:1,subcontractor_quote:1};
+var FIN_TBLS={projects:1,change_requests:1,leads:1};
+var SEC={mfa:null,enroll:null,msg:'',logs:null,finMfa:'off',factorId:null};
+function FIN(){return !!AUTH.fin;}
+function fieldsOf(cfg){return FIN()?cfg.fields:cfg.fields.filter(function(f){return !FINKEYS[f.k];});}
 var UI={calMonth:null,calSel:null,view:'home',projectId:null,tab:'tasks',taskFilter:'open',taskProject:'',taskPerson:'',justDone:'',projSup:'',projSupFor:'',expProject:'',supQuery:'',supField:'',supProject:'',clientProject:null,leadStage:'active',leadOwner:'',leadQuery:''};
 var form=null;
 var LOGO='icons/logo-greige.svg';
@@ -468,7 +473,7 @@ function projectCard(p){
    '<div class="row1"><div class="name">'+esc(p.name)+'</div>'+chip(PROJ_CHIP[p.status]||'neutral',p.status||'')+'</div>'+
    (p.address?'<div class="muted">'+esc(p.address)+'</div>':'')+
    '<div class="bar" role="img" aria-label="התקדמות '+pct+' אחוז"><i style="width:'+pct+'%"></i></div>'+
-   '<div class="meta"><span>'+open+' משימות פתוחות</span><span>'+money(spent)+'</span></div></button>';
+   '<div class="meta"><span>'+open+' משימות פתוחות</span>'+(FIN()?'<span>'+money(spent)+'</span>':'')+'</div></button>';
 }
 var PSORT=[['az','לפי א-ב'],['status','לפי סטטוס'],['new','החדשים ראשון'],['old','הישנים ראשון']];
 var PST=['בהתחלה','בביצוע','בפינישים','הסתיים','סיום'];
@@ -529,7 +534,7 @@ function vHome(){
   if(S.projects.length){h+='<div class="stack">'+sortedProjects().map(projectCard).join('')+'</div>';}
   else h+=emptyBox('עוד אין פרויקטים. מתחילים מהראשון.',addBtn('project','פרויקט חדש'));
   var pend=S.profiles.filter(function(p){return p.role==='pending';}).length;
-  h+='<div style="text-align:center;margin:26px 0 8px;display:flex;justify-content:center;gap:24px">'+((isAdmin()||isCeo())?'<button class="link" data-act="nav" data-v="ceo">'+(isCeo()?'הדשבורד שלי':'תצוגת מנכ״ל')+'</button>':'')+(isAdmin()?'<button class="link" data-act="nav" data-v="users">משתמשים והרשאות'+(pend?' ('+pend+' ממתינים)':'')+'</button>':'')+'<button class="link" data-act="logout">התנתקות</button></div><div class="muted" style="text-align:center">גרסה 57</div>';
+  h+='<div style="text-align:center;margin:26px 0 8px;display:flex;justify-content:center;gap:24px">'+((isAdmin()||isCeo())?'<button class="link" data-act="nav" data-v="ceo">'+(isCeo()?'הדשבורד שלי':'תצוגת מנכ״ל')+'</button>':'')+(isStaff()?'<button class="link" data-act="nav" data-v="security">אבטחה ויומן</button>':'')+(isAdmin()?'<button class="link" data-act="nav" data-v="users">משתמשים והרשאות'+(pend?' ('+pend+' ממתינים)':'')+'</button>':'')+'<button class="link" data-act="logout">התנתקות</button></div><div class="muted" style="text-align:center">גרסה 58</div>';
   return h+'</main>';
 }
 function vToOrder(){
@@ -632,7 +637,7 @@ function supplierList(){
     return '<div class="card"><div class="row1"><button class="main" style="flex:1;min-width:0;background:none;border:0;text-align:start;padding:0;color:inherit" data-act="edit" data-e="supplier" data-id="'+esc(s.id)+'">'+
       '<div class="name">'+esc(s.name)+'</div><div class="muted">'+esc(s.field||'')+(s.phone?' · <span class="ltr">'+esc(s.phone)+'</span>':'')+'</div></button>'+callBtns(s.phone,s.name)+'</div>'+
       (cts?'<div class="contacts">'+cts+'</div>':'')+
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">'+chip(open?'warn':'ok',open?open+' הזמנות פתוחות':'אין הזמנות פתוחות')+chip('neutral',money(spent)+' החודש')+'</div></div>';
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">'+chip(open?'warn':'ok',open?open+' הזמנות פתוחות':'אין הזמנות פתוחות')+(FIN()?chip('neutral',money(spent)+' החודש'):'')+'</div></div>';
   }).join('')+'</div>';
 }
 function vSuppliers(){
@@ -708,7 +713,7 @@ function vLeads(){
   h+='<main class="wrap" style="'+PULL+'">';
   h+='<div class="grid3"><div class="card stat"><div class="k">לידים פעילים</div><div class="v">'+active.length+'</div></div>'+
      '<div class="card stat"><div class="k">מעקב באיחור</div><div class="v">'+over+'</div></div>'+
-     '<div class="card stat"><div class="k">הצעות פתוחות</div><div class="v" style="font-size:20px">'+money(quoteSum)+'</div></div></div>';
+     (FIN()?'<div class="card stat"><div class="k">הצעות פתוחות</div><div class="v" style="font-size:20px">'+money(quoteSum)+'</div></div>':'')+'</div>';
   if(stale)h+='<div class="card" style="margin-top:12px">'+chip('warn',stale+' הצעות נשלחו בלי מעקב')+'<div class="muted" style="margin-top:6px">אלה הלידים שהכי חשוב לחזור אליהם — רוב הנפילות קורות אחרי הצעת המחיר.</div></div>';
   var byStage=LEAD_STAGES.map(function(st){var n=S.leads.filter(function(l){return l.status===st;}).length;return n?chip(LEAD_CHIP[st]||'info',st+': '+n):'';}).filter(Boolean).join('');
   if(byStage)h+='<div class="leadchips" style="margin-top:12px">'+byStage+'</div>';
@@ -831,7 +836,8 @@ function vProject(){
   var meets=allEvents().filter(function(e){return e.projectId===p.id;}).sort(function(a,b){return (String(a.date||'')+String(a.startTime||'')).localeCompare(String(b.date||'')+String(b.startTime||''));});
   var td0=todayStr(),upMeets=meets.filter(function(e){return String(e.date||'')>=td0;});
   var openTasks=tasks.filter(function(t){return t.status!=='הושלם';}).length;
-  var tabs=[['tasks','משימות','tasks',openTasks],['meetings','פגישות','cal',upMeets.length],['expenses','קבלות','receipt',exps.length],['orders','הזמנות','box',ords.length],['docs','תיעוד','camera',docs.length],['gantt','גאנט','gantt',0],['plans','תוכניות ומסמכים','plan',plans.length],['suppliers','ספקים','truck',S.project_suppliers.filter(function(x){return x.projectId===p.id;}).length],['msgs','הודעות','chat',msgs.length],['client','אזור לקוח','people',S.change_requests.filter(function(c){return c.projectId===p.id&&c.status==='חדש';}).length]];
+  var tabs=[['tasks','משימות','tasks',openTasks],['meetings','פגישות','cal',upMeets.length],['expenses','קבלות','receipt',exps.length,'fin'],['orders','הזמנות','box',ords.length],['docs','תיעוד','camera',docs.length],['gantt','גאנט','gantt',0],['plans','תוכניות ומסמכים','plan',plans.length],['suppliers','ספקים','truck',S.project_suppliers.filter(function(x){return x.projectId===p.id;}).length],['msgs','הודעות','chat',msgs.length],['client','אזור לקוח','people',S.change_requests.filter(function(c){return c.projectId===p.id&&c.status==='חדש';}).length]];
+  if(!FIN())tabs=tabs.filter(function(t){return t[4]!=='fin';});
   h+='<div class="pgrid" role="group" aria-label="חלקי הפרויקט">'+tabs.map(function(t){return '<button class="pic" data-act="tab" data-t="'+t[0]+'" aria-pressed="'+(UI.tab===t[0])+'"><span class="pcirc">'+ico(t[2],28)+(t[3]?'<span class="pcnt">'+t[3]+'</span>':'')+'</span><span class="plab">'+t[1]+'</span></button>';}).join('')+'</div>';
   if(UI.tab==='tasks'){
     h+='<div class="sec" style="margin-top:12px"><h2>משימות</h2>'+addBtn('task','הוסף',p.id)+'</div>';
@@ -1153,7 +1159,8 @@ function vPending(){
 function navHtml(){
   var cur=(UI.view==='project'||UI.view==='report')?'projects':(UI.view==='toorder'?'home':UI.view);
   var leadBadge=isStaff()?S.leads.filter(leadOverdue).length:0;
-  var items=[['home','בית','home'],['calendar','יומן','cal'],['leads','לקוחות נכנסים','inbox',leadBadge],['projects','פרויקטים','folder'],['tasks','משימות','check'],['suppliers','ספקים','people'],['expenses','הוצאות','receipt']];
+  var items=[['home','בית','home'],['calendar','יומן','cal'],['leads','לקוחות נכנסים','inbox',leadBadge],['projects','פרויקטים','folder'],['tasks','משימות','check'],['suppliers','ספקים','people']];
+  if(FIN())items.push(['expenses','הוצאות','receipt']);
   return '<nav class="nav" aria-label="ניווט ראשי"><div class="wrap">'+items.map(function(i){return '<button data-act="nav" data-v="'+i[0]+'"'+(cur===i[0]?' aria-current="page"':'')+'>'+ico(i[2],24)+i[1]+(i[3]?'<span class="navbdg" aria-label="'+i[3]+' במעקב באיחור">'+i[3]+'</span>':'')+'</button>';}).join('')+'</div></nav>';
 }
 
@@ -1172,6 +1179,7 @@ function draw(){
     if(keep.n)$('#l_name').value=keep.n;if(keep.m)$('#l_mail').value=keep.m;return;
   }
   if(AUTH.state==='pending'){app.innerHTML=vPending();return;}
+  if(AUTH.state==='mfa'){app.innerHTML=vMfa();return;}
   if(AUTH.role==='worker'){app.innerHTML=vWorker();return;}
   var ready=TABLES.every(function(c){return loaded[c];});
   if(!ready){app.innerHTML='<div class="loading">טוען…</div>';return;}
@@ -1181,10 +1189,11 @@ function draw(){
   else if(AUTH.role==='architect'){app.innerHTML=vArchitect();}
   else{
     var v=UI.view,h;
+    if(!FIN()&&(v==='expenses'||v==='report')){v=UI.view='home';}
     if(v==='ceo'){app.innerHTML=vCeo();h=null;}
     else if(v==='sched'){app.innerHTML=vSched();h=null;}
     else if(v==='toorder')h=vToOrder();else if(v==='projects')h=vProjects();else if(v==='project')h=vProject();else if(v==='tasks')h=vTasks();
-    else if(v==='leads')h=vLeads();else if(v==='suppliers')h=vSuppliers();else if(v==='expenses')h=vExpenses();else if(v==='calendar')h=vCalendar();else if(v==='report')h=vReport();else if(v==='users')h=vUsers();else h=vHome();
+    else if(v==='leads')h=vLeads();else if(v==='suppliers')h=vSuppliers();else if(v==='expenses')h=vExpenses();else if(v==='calendar')h=vCalendar();else if(v==='report')h=vReport();else if(v==='users')h=vUsers();else if(v==='security')h=vSecurity();else h=vHome();
     if(h!==null)app.innerHTML=h+navHtml();
   }
   if(isStaff()){gEnsure();gSyncBot();}
@@ -1257,7 +1266,7 @@ function openForm(e,id,defs){
   var cfg=F[e],doc=id?byId(cfg.col,id):null;defs=defs||{};
   form={e:e,id:id||null,file:null,file2:null,removed:false,busy:false,confirmDel:false,photo:doc&&doc.photo||'',orderId:doc?doc.orderId:(defs.orderId||null)};
   var html='<div class="scrim" data-act="closeSheet"></div><form class="sheet" id="frm" role="dialog" aria-modal="true" aria-labelledby="sh_t" novalidate><h2 id="sh_t" tabindex="-1">'+(doc?'עריכת ':'חדש: ')+esc(cfg.title)+'</h2>';
-  cfg.fields.forEach(function(f){
+  fieldsOf(cfg).forEach(function(f){
     var v=doc?doc[f.k]:(defs[f.k]!=null?defs[f.k]:(f.d==='today'?todayStr():(f.d||'')));
     if(!doc&&f.t==='project'&&f.req&&!v&&S.projects.length===1)v=S.projects[0].id;
     if(v==null)v='';
@@ -1322,8 +1331,9 @@ async function submitForm(ev){
   ev.preventDefault();
   if(!form||form.busy)return;
   var cfg=F[form.e],data={};
-  for(var i=0;i<cfg.fields.length;i++){
-    var f=cfg.fields[i];if(f.t==='photo'||f.t==='file')continue;
+  var cfF=fieldsOf(cfg);
+  for(var i=0;i<cfF.length;i++){
+    var f=cfF[i];if(f.t==='photo'||f.t==='file')continue;
     if(f.t==='contacts'){
       var arr=[].slice.call(document.querySelectorAll('#contacts .crow')).map(function(row){return {name:row.querySelector('.c_n').value.trim(),phone:row.querySelector('.c_p').value.trim(),role:row.querySelector('.c_r').value.trim()};}).filter(function(c){return c.name||c.phone;});
       var ex=form.id?byId(cfg.col,form.id):null;
@@ -1744,6 +1754,7 @@ function vAccountant(){
   return h+'<div style="text-align:center;margin:26px 0 8px"><button class="link" data-act="logout">התנתקות</button></div></main>';
 }
 function accExport(){
+  try{sb.rpc('log_event',{kind:'export'});}catch(e){}
   var list=sortExp(accList());
   var rows=[['תאריך','ספק / על מה','סכום','אמצעי תשלום','פרויקט','הערה','קישור לקבלה']];
   list.forEach(function(x){rows.push([x.date||'',x.vendor||'',x.amount==null?'':x.amount,x.pay||'',pname(x.projectId),x.note||'',x.photo&&PHOTO[x.photo]?PHOTO[x.photo]:'']);});
@@ -2177,12 +2188,12 @@ document.addEventListener('click',function(ev){
   var el=ev.target.closest('[data-act]');if(!el)return;
   var a=el.getAttribute('data-act'),id=el.getAttribute('data-id');
   if(a==='tasksby'){UI.taskFilter=el.getAttribute('data-v');UI.view='tasks';window.scrollTo(0,0);render();}
-  else if(a==='nav'){UI.view=el.getAttribute('data-v');window.scrollTo(0,0);render();}
+  else if(a==='nav'){UI.view=el.getAttribute('data-v');if(UI.view==='security')secLoad();window.scrollTo(0,0);render();}
   else if(a==='project'){UI.projDone=false;UI.projectId=id;UI.view='project';UI.tab='tasks';window.scrollTo(0,0);render();}
   else if(a==='cmonth'){var cm=UI.calMonth||new Date();UI.calMonth=new Date(cm.getFullYear(),cm.getMonth()+(+el.getAttribute('data-v')),1);render();}
   else if(a==='cday'){UI.calSel=el.getAttribute('data-v');render();}
   else if(a==='ctoday'){var n=new Date();UI.calMonth=new Date(n.getFullYear(),n.getMonth(),1);UI.calSel=todayStr();render();}
-  else if(a==='back'){UI.view=UI.view==='users'?'home':(UI.view==='report'?(UI.reportProject?'project':'projects'):'projects');window.scrollTo(0,0);render();}
+  else if(a==='back'){UI.view=(UI.view==='users'||UI.view==='security')?'home':(UI.view==='report'?(UI.reportProject?'project':'projects'):'projects');window.scrollTo(0,0);render();}
   else if(a==='tab'){UI.tab=el.getAttribute('data-t');UI.gScroll=null;render();}
   else if(a==='tfilter'){UI.taskFilter=el.getAttribute('data-v');render();}
   else if(a==='sfield'){UI.supField=el.getAttribute('data-v');render();}
@@ -2293,6 +2304,7 @@ document.addEventListener('click',function(ev){
   else if(a==='bellopen'){var bid=el.getAttribute('data-id');bellDrop(bid);openRef(el.getAttribute('data-ref'));}
   else if(a==='reload'){location.reload();}
   else if(a==='signup'){doSignup();}
+  else if(a==='mfaEnroll'){mfaEnroll();}
 });
 document.addEventListener('change',function(ev){
   var t=ev.target;
@@ -2320,6 +2332,13 @@ document.addEventListener('change',function(ev){
   }else if(t.getAttribute&&t.getAttribute('data-tm')){
     sb.from('team_members').update({user_id:t.value||null}).eq('id',t.getAttribute('data-tm')).then(function(r){if(r.error)toast('לא ניתן לחבר: אותו משתמש כבר מחובר לאדם אחר?');loadTable('team_members');});
   }else if(t.getAttribute&&t.getAttribute('data-psort')){lsSet('feder_psort',t.value);render();
+  }else if(t.getAttribute&&t.getAttribute('data-fin')){
+    var tid=t.getAttribute('data-fin'),want=t.checked;
+    sb.rpc('set_finance_access',{target:tid,on_off:want}).then(async function(rr){
+      if(rr.error){SEC.msg='אין הרשאה לשנות.';}else{SEC.msg='';if(tid===AUTH.uid){AUTH.fin=want;if(!want){TABLES.forEach(function(x){if(x==='expenses'||x==='payments'){S[x]=[];RAW[x]=[];SIG[x]='';}});}}}
+      await loadTable('profiles');if(AUTH.fin)loadAll();render();});
+  }else if(t.getAttribute&&t.getAttribute('data-finmfa')){
+    sb.rpc('set_fin_mfa',{on_off:t.checked}).then(function(rr){if(rr.error){SEC.msg='אין הרשאה.';}secLoad();});
   }else if(t.getAttribute&&t.getAttribute('data-role')){
     sb.from('profiles').update({role:t.value}).eq('id',t.getAttribute('data-role')).then(function(){loadTable('profiles');});
   }else if(t.getAttribute&&t.getAttribute('data-wa')){
@@ -2345,6 +2364,8 @@ document.addEventListener('submit',function(ev){
   if(id==='frm')submitForm(ev);
   else if(id==='lf'){ev.preventDefault();doLogin();}
   else if(id==='impf'){ev.preventDefault();doImport();}
+  else if(id==='mfaf'){ev.preventDefault();doMfa();}
+  else if(id==='mfaen'){ev.preventDefault();mfaVerifyEnroll();}
   else if(id==='msgf'){ev.preventDefault();sendMsg(ev.target);}
 });
 document.addEventListener('keydown',function(ev){if(ev.key==='Escape'&&form)closeSheet();});
@@ -2379,6 +2400,10 @@ function snapLoad(){
 async function loadTable(t){
   var q=sb.from(t).select('*');
   var r=(t==='client_projects'||t==='worker_access')?await q:await q.order('created_at',{ascending:false});
+  if(!r.error&&FIN_TBLS[t]&&FIN()){
+    try{var fr=await sb.from('fin_values').select('row_id,col,val').eq('tbl',t);
+      if(!fr.error&&fr.data){var fm={};fr.data.forEach(function(x){(fm[x.row_id]=fm[x.row_id]||{})[x.col]=x.val;});r.data=r.data.map(function(row){return fm[row.id]?Object.assign({},row,fm[row.id]):row;});}}catch(e){}
+  }
   var changed=!loaded[t];
   if(!r.error){var sig=JSON.stringify(r.data);if(sig!==SIG[t]){SIG[t]=sig;RAW[t]=r.data;S[t]=r.data.map(fromRow);changed=true;snapSave();}}
   loaded[t]=true;
@@ -2401,6 +2426,81 @@ async function sendMsg(f){
   if(r.error){inp.value=body;return;}
   await loadTable('messages');
 }
+
+/* ---------- security: MFA, finance access, audit log ---------- */
+function devId(){try{var d=localStorage.getItem('feder_dev');if(!d){d=(window.crypto&&crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random()).slice(0,8);localStorage.setItem('feder_dev',d);}return d+' '+String(navigator.userAgent||'').replace(/\s+/g,' ').slice(0,60);}catch(e){return null;}}
+function logLogin(){try{if(sessionStorage.getItem('feder_lg_'+AUTH.uid))return;sessionStorage.setItem('feder_lg_'+AUTH.uid,'1');sb.rpc('log_event',{kind:'login',dev:devId()});}catch(e){}}
+function vMfa(){
+  return '<div class="login"><img class="logo" src="'+LOGO_LIGHT+'" alt="פדר"><h1>אימות דו-שלבי</h1><p style="font-size:17px">הכנס את הקוד בן 6 הספרות מאפליקציית האימות בטלפון.</p>'+
+   '<form id="mfaf"><div class="fld"><label for="mfa_code">קוד</label><input id="mfa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" class="ltr"></div>'+
+   '<p class="ferr" role="alert">'+esc(AUTH.msg)+'</p><button class="btn btn-accent" type="submit">אישור</button><button class="btn btn-line" type="button" data-act="logout">התנתקות</button></form></div>';
+}
+async function doMfa(){
+  var code=String(($('#mfa_code')||{}).value||'').replace(/\s/g,'');
+  var f=await sb.auth.mfa.listFactors();var fac=f.data&&f.data.totp&&f.data.totp[0];
+  if(!fac){AUTH.msg='לא נמצא אימות דו-שלבי לחשבון.';render();return;}
+  var r=await sb.auth.mfa.challengeAndVerify({factorId:fac.id,code:code});
+  if(r.error){AUTH.msg='הקוד לא נכון, נסה שוב.';try{sb.rpc('log_event',{kind:'mfa_failed'});}catch(e){}render();return;}
+  var ss=await sb.auth.getSession();boot(ss.data.session);
+}
+async function secLoad(){
+  try{
+    var f=await sb.auth.mfa.listFactors();SEC.mfa=!!(f.data&&f.data.totp&&f.data.totp.length);
+    var m=await sb.rpc('fin_mfa_state');SEC.finMfa=m.data||'off';
+    if(isAdmin()||FIN()){var l=await sb.from('audit_log').select('at,uid,action,tbl,detail').order('at',{ascending:false}).limit(60);SEC.logs=l.data||[];}
+    await loadTable('profiles');
+  }catch(e){}
+  render();
+}
+async function mfaEnroll(){
+  SEC.msg='';
+  try{
+    var f=await sb.auth.mfa.listFactors();
+    if(f.data&&f.data.all)for(var i=0;i<f.data.all.length;i++){if(f.data.all[i].status!=='verified')await sb.auth.mfa.unenroll({factorId:f.data.all[i].id});}
+    var r=await sb.auth.mfa.enroll({factorType:'totp',friendlyName:'Feder '+Date.now()});
+    if(r.error){SEC.msg='לא הצלחנו להתחיל: '+r.error.message;}else{SEC.enroll={id:r.data.id,qr:r.data.totp.qr_code,secret:r.data.totp.secret};}
+  }catch(e){SEC.msg='שגיאה, נסה שוב.';}
+  render();
+}
+async function mfaVerifyEnroll(){
+  var code=String(($('#mfa_en')||{}).value||'').replace(/\s/g,'');
+  var r=await sb.auth.mfa.challengeAndVerify({factorId:SEC.enroll.id,code:code});
+  if(r.error){SEC.msg='הקוד לא נכון, נסה שוב.';render();return;}
+  SEC.enroll=null;SEC.msg='האימות הדו-שלבי הופעל.';try{sb.rpc('log_event',{kind:'mfa_enrolled'});}catch(e){}
+  await secLoad();
+}
+var ACT_HE={insert:'נוסף',update:'עודכן',delete:'נמחק',login:'כניסה',mfa_enrolled:'הופעל אימות דו-שלבי',mfa_failed:'קוד אימות שגוי',export:'ייצוא קובץ',fin_mfa:'שינוי חובת אימות לכספים'};
+var TBL_HE={expenses:'הוצאה',payments:'תשלום',fin_values:'ערך כספי',profiles:'משתמש',projects:'פרויקט',client_projects:'שיוך לקוח',worker_access:'גישת עובד',team_members:'איש צוות',auth:'',app_settings:''};
+function vSecurity(){
+  var h=bandHtml('אבטחה ויומן',null,{back:'חזרה'});
+  h+='<main class="wrap" style="'+PULL+'">';
+  h+='<div class="card" style="margin-bottom:12px"><b>אימות דו-שלבי (לחשבון שלי)</b><div class="muted" style="margin:4px 0 8px">'+(SEC.mfa?'פעיל. בכל כניסה תתבקש קוד מהטלפון.':'לא פעיל. מומלץ להפעיל, ובשביל כספים זה יהיה חובה.')+'</div>';
+  if(SEC.msg)h+='<div class="okmsg">'+esc(SEC.msg)+'</div>';
+  if(SEC.enroll){
+    h+='<div style="text-align:center"><div class="muted">1. פתח אפליקציית אימות (Google Authenticator / Microsoft Authenticator) וסרוק:</div><img src="'+SEC.enroll.qr+'" alt="QR" style="width:200px;height:200px;background:#fff;margin:8px auto;display:block"><div class="muted">או הכנס ידנית את המפתח:</div><div class="ltr" style="font-size:14px;word-break:break-all;margin:6px 0">'+esc(SEC.enroll.secret)+'</div></div>'+
+     '<form id="mfaen"><div class="fld"><label for="mfa_en">2. הכנס את הקוד שמופיע באפליקציה</label><input id="mfa_en" inputmode="numeric" maxlength="8" class="ltr"></div><button class="btn btn-accent" type="submit">אישור והפעלה</button></form>';
+  }else if(!SEC.mfa){h+='<button class="btn btn-accent" data-act="mfaEnroll">הפעלת אימות דו-שלבי</button>';}
+  h+='</div>';
+  var staff=S.profiles.filter(function(u){return u.role==='admin'||u.role==='team'||u.role==='ceo';});
+  h+='<div class="card" style="margin-bottom:12px"><b>מי רואה כספים</b><div class="muted" style="margin:4px 0 8px">סכומים, הוצאות, תשלומים, תקציבים והצעות מחיר. רק מי שכבר רואה כספים יכול להוסיף מישהו. אפשר תמיד להסיר את עצמך.</div>';
+  staff.forEach(function(u){
+    var me=u.id===AUTH.uid,on=!!u.finance_access,can=FIN()||(me&&on);
+    h+='<label class="chk"><input type="checkbox" data-fin="'+esc(u.id)+'"'+(on?' checked':'')+(can?'':' disabled')+'> '+esc(u.name||u.email||'')+(me?' (אני)':'')+'</label>';
+  });
+  h+='</div>';
+  if(FIN())h+='<div class="card" style="margin-bottom:12px"><b>חובת אימות דו-שלבי לכספים</b><div class="muted" style="margin:4px 0 8px">כשזה פעיל, מי שלא הפעיל אימות דו-שלבי לא יראה כספים. הפעל רק אחרי שכל מי שרואה כספים הפעיל אימות.</div><label class="chk"><input type="checkbox" data-finmfa="1"'+(SEC.finMfa==='on'?' checked':'')+'> חובה</label></div>';
+  if(SEC.logs){
+    h+='<div class="card"><b>יומן פעולות</b><div class="muted" style="margin:4px 0 8px">60 הפעולות האחרונות.</div>';
+    if(!SEC.logs.length)h+='<div class="muted">עדיין אין רישומים.</div>';
+    SEC.logs.forEach(function(l){
+      var u=S.profiles.filter(function(x){return x.id===l.uid;})[0];var d=l.detail||{};
+      var extra=l.tbl==='profiles'&&d.role_new!=null?' · '+esc(d.role_old||'')+' → '+esc(d.role_new)+(d.fin_new!==d.fin_old?' · כספים: '+(d.fin_new?'כן':'לא'):''):'';
+      h+='<div style="padding:6px 0;border-top:1px solid var(--line,#ddd);font-size:14px"><b>'+esc(u?(u.name||u.email):'מערכת')+'</b> · '+esc((ACT_HE[l.action]||l.action)+(TBL_HE[l.tbl]?' '+TBL_HE[l.tbl]:''))+extra+'<div class="muted" style="font-size:12px">'+esc(new Date(l.at).toLocaleString('he-IL'))+'</div></div>';
+    });
+    h+='</div>';
+  }
+  return h+'</main>';
+}
 var channel=null,rtT={};
 function subscribe(){
   if(channel)return;
@@ -2411,11 +2511,15 @@ function subscribe(){
 async function boot(session){
   if(!session){try{if(snapUid)localStorage.removeItem('feder_snap_'+snapUid);}catch(e){}AUTH={state:'login',uid:null,name:'',role:'',msg:'',ok:AUTH.ok||''};loaded={};render();return;}
   AUTH.uid=session.user.id;snapUid=AUTH.uid;
-  var r=await sb.from('profiles').select('name,role').eq('id',AUTH.uid).maybeSingle();
+  var r=await sb.from('profiles').select('name,role,finance_access').eq('id',AUTH.uid).maybeSingle();
   var pr=r.data||{};
   AUTH.name=pr.name||'';AUTH.role=pr.role||'pending';
+  AUTH.fin=!!pr.finance_access&&(AUTH.role==='admin'||AUTH.role==='team'||AUTH.role==='ceo');
   if(AUTH.role==='pending'){AUTH.state='pending';render();return;}
-  AUTH.state='app';
+  try{var aa=await sb.auth.mfa.getAuthenticatorAssuranceLevel();SEC.aal=aa.data&&aa.data.currentLevel;
+    if(aa.data&&aa.data.nextLevel==='aal2'&&aa.data.currentLevel!=='aal2'){AUTH.state='mfa';AUTH.msg='';render();return;}}catch(e){}
+  if(!AUTH.fin){try{localStorage.removeItem('feder_snap_'+AUTH.uid);}catch(e){}}
+  AUTH.state='app';logLogin();
   if(AUTH.role==='ceo'&&!PENDING_OPEN)UI.view='ceo';
   if(AUTH.role!=='worker')snapLoad();
   render();

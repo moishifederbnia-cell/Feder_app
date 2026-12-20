@@ -225,9 +225,12 @@ async function runCron(force?: string) {
     const k = "weekly:" + today;
     if (force === "weekly" || !(await stateGet(k))) {
       await stateSet(k, "1");
-      const txt = await weeklyReport(today, pm);
+      const txt = await weeklyReport(today, pm, true);
+      const txtNoFin = await weeklyReport(today, pm, false);
+      const { data: finRows } = await db.from("profiles").select("id").eq("finance_access", true);
+      const finSet = new Set((finRows || []).map((x: any) => x.id));
       for (const p of people.filter((x) => x.urole === "admin" || x.urole === "team" || x.urole === "ceo")) {
-        await waSend(p.intl, txt, { name: TPL.update, lang: "he", params: ["סיכום שבועי", "הדוח השבועי של כל הפרויקטים מוכן"], payload: "more" });
+        await waSend(p.intl, (p.user_id ? finSet.has(p.user_id) : ALLOWED.includes(p.intl)) ? txt : txtNoFin, { name: TPL.update, lang: "he", params: ["סיכום שבועי", "הדוח השבועי של כל הפרויקטים מוכן"], payload: "more" });
         out.push("weekly→" + p.name);
       }
     }
@@ -265,11 +268,11 @@ async function rainSoon(projects: any[]) {
   const seen: Record<string, boolean> = {};
   return out.sort((a, b) => a.day - b.day || b.pct - a.pct).filter((x) => (seen[x.date] ? false : (seen[x.date] = true)));
 }
-async function weeklyReport(today: string, pm: { list: any[]; byId: Record<string, any> }) {
+async function weeklyReport(today: string, pm: { list: any[]; byId: Record<string, any> }, withFin = true) {
   const from = addDays(today, -6), next7 = addDays(today, 7);
   const { data: done } = await db.from("tasks").select("title,project_id,done_at").eq("status", "הושלם").gte("done_at", from + "T00:00:00");
   const { data: open } = await db.from("tasks").select("title,project_id,due,status").neq("status", "הושלם");
-  const { data: exp } = await db.from("expenses").select("amount,project_id,date").gte("date", from);
+  const exp = withFin ? (await db.from("expenses").select("amount,project_id,date").gte("date", from)).data : [];
   const lines: string[] = ["📊 *סיכום שבועי – פדר בניה*", fmtD(from) + "–" + fmtD(today), ""];
   let totalExp = 0;
   for (const p of pm.list.filter((x: any) => x.status !== "הסתיים")) {

@@ -9,7 +9,7 @@ const ALLOWED = (Deno.env.get("ALLOWED_NUMBERS") || "").split(",").map((x) => x.
 const AI_KEY = Deno.env.get("ANTHROPIC_API_KEY") || "";
 const AI_MODEL = Deno.env.get("AI_MODEL") || "claude-haiku-5-5";
 
-type Ctx = { from: string; role: "staff" | "worker" | "client" | "architect"; lang: "he" | "ar"; member: any | null; name: string; team: any[]; projects?: any[]; urole?: string };
+type Ctx = { from: string; role: "staff" | "worker" | "client" | "architect"; lang: "he" | "ar"; member: any | null; name: string; team: any[]; projects?: any[]; urole?: string; fin?: boolean };
 const L = (c: Ctx, he: string, ar: string) => (c.lang === "ar" ? ar : he);
 
 // ---------- WhatsApp I/O ----------
@@ -115,12 +115,14 @@ async function identify(from: string): Promise<Ctx | null> {
   if (!boss && !member) return await identifyExternal(from, T);
   let role: "staff" | "worker" = boss ? "staff" : "worker";
   let urole = boss ? "admin" : "worker";
+  let fin = boss; // a number from ALLOWED_NUMBERS with no linked user keeps finance (nothing to check it against)
   if (member?.user_id) {
-    const { data: pr } = await db.from("profiles").select("role").eq("id", member.user_id).maybeSingle();
+    const { data: pr } = await db.from("profiles").select("role,finance_access").eq("id", member.user_id).maybeSingle();
     role = pr && (pr.role === "admin" || pr.role === "team" || pr.role === "ceo") ? "staff" : "worker";
     urole = pr?.role || urole;
+    fin = role === "staff" && pr?.finance_access === true;
   }
-  return { from, role, lang: role === "worker" ? "ar" : "he", member, name: member ? member.name : "", team: T, urole };
+  return { from, role, lang: role === "worker" ? "ar" : "he", member, name: member ? member.name : "", team: T, urole, fin };
 }
 
 // ---------- Arabic translation (spoken, simple) ----------
@@ -202,6 +204,8 @@ const STAFF_ACTIONS = [
 ];
 // actions that save/send something: shown to the user for approval first (edit/delete ones already ask on their own)
 const CONFIRM_ACTIONS = ["add_task", "complete_task", "reopen_task", "add_expense", "create_project", "set_project_status", "add_supplier", "link_supplier", "add_order", "update_order", "add_doc", "add_supplier_doc", "add_event", "add_gantt", "update_gantt", "update_sched", "request_plans", "ask_client", "send_open_items"];
+// finance actions: only people marked "sees finance" in the app (profiles.finance_access)
+const FIN_ACTIONS = ["add_expense", "edit_expense", "delete_expense", "expense_summary", "project_summary"];
 const WORKER_ACTIONS = ["list_tasks", "complete_task", "reopen_task", "add_doc", "chat"];
 
 function actTool(actions: string[]) {

@@ -9,7 +9,7 @@ const ALLOWED = (Deno.env.get("ALLOWED_NUMBERS") || "").split(",").map((x) => x.
 const AI_KEY = Deno.env.get("ANTHROPIC_API_KEY") || "";
 const AI_MODEL = Deno.env.get("AI_MODEL") || "claude-haiku-5-5";
 
-type Ctx = { from: string; role: "staff" | "worker" | "client" | "architect"; lang: "he" | "ar"; member: any | null; name: string; team: any[]; projects?: any[]; urole?: string };
+type Ctx = { from: string; role: "staff" | "worker" | "client" | "architect"; lang: "he" | "ar"; member: any | null; name: string; team: any[]; projects?: any[]; urole?: string; fin?: boolean };
 const L = (c: Ctx, he: string, ar: string) => (c.lang === "ar" ? ar : he);
 
 // ---------- WhatsApp I/O ----------
@@ -115,12 +115,14 @@ async function identify(from: string): Promise<Ctx | null> {
   if (!boss && !member) return await identifyExternal(from, T);
   let role: "staff" | "worker" = boss ? "staff" : "worker";
   let urole = boss ? "admin" : "worker";
+  let fin = boss; // a number from ALLOWED_NUMBERS with no linked user keeps finance (nothing to check it against)
   if (member?.user_id) {
-    const { data: pr } = await db.from("profiles").select("role").eq("id", member.user_id).maybeSingle();
+    const { data: pr } = await db.from("profiles").select("role,finance_access").eq("id", member.user_id).maybeSingle();
     role = pr && (pr.role === "admin" || pr.role === "team" || pr.role === "ceo") ? "staff" : "worker";
     urole = pr?.role || urole;
+    fin = role === "staff" && pr?.finance_access === true;
   }
-  return { from, role, lang: role === "worker" ? "ar" : "he", member, name: member ? member.name : "", team: T, urole };
+  return { from, role, lang: role === "worker" ? "ar" : "he", member, name: member ? member.name : "", team: T, urole, fin };
 }
 
 // ---------- Arabic translation (spoken, simple) ----------
@@ -202,6 +204,8 @@ const STAFF_ACTIONS = [
 ];
 // actions that save/send something: shown to the user for approval first (edit/delete ones already ask on their own)
 const CONFIRM_ACTIONS = ["add_task", "complete_task", "reopen_task", "add_expense", "create_project", "set_project_status", "add_supplier", "link_supplier", "add_order", "update_order", "add_doc", "add_supplier_doc", "add_event", "add_gantt", "update_gantt", "update_sched", "request_plans", "ask_client", "send_open_items"];
+// finance actions: only people marked "sees finance" in the app (profiles.finance_access)
+const FIN_ACTIONS = ["add_expense", "edit_expense", "delete_expense", "expense_summary", "project_summary"];
 const WORKER_ACTIONS = ["list_tasks", "complete_task", "reopen_task", "add_doc", "chat"];
 
 function actTool(actions: string[]) {
@@ -382,7 +386,7 @@ async function aiParse(c: Ctx, text: string, media: { buf: Uint8Array; mime: str
     headers: { "x-api-key": AI_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({
       model: AI_MODEL, max_tokens: 3000, system: systemPrompt(c, projects),
-      tools: [actTool(c.role === "worker" ? WORKER_ACTIONS : STAFF_ACTIONS)], tool_choice: { type: "tool", name: "act" },
+      tools: [actTool(c.role === "worker" ? WORKER_ACTIONS : (c.fin ? STAFF_ACTIONS : STAFF_ACTIONS.filter((x) => !FIN_ACTIONS.includes(x))))], tool_choice: { type: "tool", name: "act" },
       messages: [...hist.flatMap((x) => [{ role: "user", content: [{ type: "text", text: x.u || "(הודעה)" }] }, { role: "assistant", content: [{ type: "text", text: x.b || "(אישור)" }] }]), { role: "user", content }],
     }),
   });
@@ -407,7 +411,7 @@ async function takePending(from: string): Promise<any | null> {
 const YES = /^(כן|אישור|אשר|בטח|סבבה|yes|ok|okay|نعم|اي|أيوه)\s*[.!]?$/i;
 const NO = /^(לא|בטל|ביטול|עזוב|no|cancel|لا)\s*[.!]?$/i;
 
-const BOT_VERSION = "9.12.26 (אישור לפני שמירת רשימת משימות, תיקון בשיחה, ועוד)";
+const BOT_VERSION = "20.12.26 (כספים רק למורשים)";
 const GANTT_COLORS = ["ירוק", "כתום", "כחול", "אדום", "סגול", "אפור"];
 const ganttColor = (c: any) => { const v = String(c || "").trim(); return GANTT_COLORS.includes(v) ? v : null; };
 const strOrNull = (v: any) => { const t = String(v == null ? "" : v).trim(); return t && t !== "-" && t !== "אין" ? t : null; };
@@ -468,6 +472,7 @@ async function handleAI(c: Ctx, text: string, media: { buf: Uint8Array; mime: st
   const { data: pr } = await db.from("projects").select("id,name,status");
   const P = pr || [];
   const a = pre || await aiParse(c, text, media, isVideo, P);
+  if (c.role === "staff" && !c.fin && FIN_ACTIONS.includes(a.action)) return "אין לך הרשאה לכספים בבוט. אפשר לפנות לאמתי או לאבי.";
   if (!pre && c.role === "staff" && CONFIRM_ACTIONS.includes(a.action) && !(a.action === "add_task" && Array.isArray(a.tasks) && a.tasks.length >= 2) && !(a.action === "add_task" && !matchProject(a.project_name, text, P) && !(Array.isArray(a.tasks) && a.tasks.some((x: any) => x.project_name)))) {
     try {
       await savePending(c.from, { kind: "act_draft", a, text, mediaPath: mediaPath || null });
@@ -1048,7 +1053,7 @@ async function handleAudio(c: Ctx, id: string): Promise<string> {
 // ---------- routing ----------
 async function route(c: Ctx, text: string, media: { id: string; video: boolean } | null, voice = false): Promise<string> {
   const t = text.trim();
-  if (c.role === "staff" && !media && /^\s*גרסה\s*$/.test(t)) return "גרסת הבוט: " + BOT_VERSION;
+  if (c.role === "staff" && !media && /^\s*גרסה\s*$/.test(t)) return "גרסת הבוט: " + BOT_VERSION + "\nחתימת וואטסאפ: " + (WA_APP_SECRET ? "פעילה ✅" : "כבויה ⚠️ (חסר הסוד WA_APP_SECRET)") + "\nכספים בבוט: " + (c.fin ? "מותר לך" : "לא מורשה");
   if (!media && t) { const pre = await preRoute(c, t); if (pre) return pre; }
   // image/video waiting for the missing detail (usually the project)
   let tt = t;
@@ -1086,6 +1091,7 @@ async function route(c: Ctx, text: string, media: { id: string; video: boolean }
       const proj = (t.length <= 80 ? matchProject(t, t, pr || []) : null) || (pr || []).find((p: any) => p.id === pp.projId) || null;
       if (!kindW) { if (t.length <= 80) return "זו תוכנית, קבלה או תיעוד? כתוב אחת מהמילים האלה" + (proj ? "" : " ואת שם הפרויקט (" + list + ")") + ", או 'בטל'."; }
       else if (kindW === "rcpt") {
+        if (!c.fin) { await db.from("bot_pending").delete().eq("phone", c.from); return "אין לך הרשאה לכספים בבוט, אז לא שמרתי את הקבלה."; }
         if (pp.ext !== "pdf") return "קבלה אפשר לשלוח כ-PDF או כתמונה. הקובץ הזה אינו PDF. כתוב 'תוכנית' או 'תיעוד', או 'בטל'.";
         await db.from("bot_pending").delete().eq("phone", c.from);
         const dl = await db.storage.from("photos").download(pp.path);
@@ -1483,9 +1489,12 @@ async function runCron(force?: string) {
     const k = "weekly:" + today;
     if (force === "weekly" || !(await stateGet(k))) {
       await stateSet(k, "1");
-      const txt = await weeklyReport(today, pm);
+      const txt = await weeklyReport(today, pm, true);
+      const txtNoFin = await weeklyReport(today, pm, false);
+      const { data: finRows } = await db.from("profiles").select("id").eq("finance_access", true);
+      const finSet = new Set((finRows || []).map((x: any) => x.id));
       for (const p of people.filter((x) => x.urole === "admin" || x.urole === "team" || x.urole === "ceo")) {
-        await waSend(p.intl, txt, { name: TPL.update, lang: "he", params: ["סיכום שבועי", "הדוח השבועי של כל הפרויקטים מוכן"], payload: "more" });
+        await waSend(p.intl, (p.user_id ? finSet.has(p.user_id) : ALLOWED.includes(p.intl)) ? txt : txtNoFin, { name: TPL.update, lang: "he", params: ["סיכום שבועי", "הדוח השבועי של כל הפרויקטים מוכן"], payload: "more" });
         out.push("weekly→" + p.name);
       }
     }
@@ -1523,11 +1532,11 @@ async function rainSoon(projects: any[]) {
   const seen: Record<string, boolean> = {};
   return out.sort((a, b) => a.day - b.day || b.pct - a.pct).filter((x) => (seen[x.date] ? false : (seen[x.date] = true)));
 }
-async function weeklyReport(today: string, pm: { list: any[]; byId: Record<string, any> }) {
+async function weeklyReport(today: string, pm: { list: any[]; byId: Record<string, any> }, withFin = true) {
   const from = addDays(today, -6), next7 = addDays(today, 7);
   const { data: done } = await db.from("tasks").select("title,project_id,done_at").eq("status", "הושלם").gte("done_at", from + "T00:00:00");
   const { data: open } = await db.from("tasks").select("title,project_id,due,status").neq("status", "הושלם");
-  const { data: exp } = await db.from("expenses").select("amount,project_id,date").gte("date", from);
+  const exp = withFin ? (await db.from("expenses").select("amount,project_id,date").gte("date", from)).data : [];
   const lines: string[] = ["📊 *סיכום שבועי – פדר בניה*", fmtD(from) + "–" + fmtD(today), ""];
   let totalExp = 0;
   for (const p of pm.list.filter((x: any) => x.status !== "הסתיים")) {

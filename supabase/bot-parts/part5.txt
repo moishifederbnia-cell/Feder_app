@@ -110,7 +110,7 @@ async function handleAudio(c: Ctx, id: string): Promise<string> {
 // ---------- routing ----------
 async function route(c: Ctx, text: string, media: { id: string; video: boolean } | null, voice = false): Promise<string> {
   const t = text.trim();
-  if (c.role === "staff" && !media && /^\s*גרסה\s*$/.test(t)) return "גרסת הבוט: " + BOT_VERSION;
+  if (c.role === "staff" && !media && /^\s*גרסה\s*$/.test(t)) return "גרסת הבוט: " + BOT_VERSION + "\nחתימת וואטסאפ: " + (WA_APP_SECRET ? "פעילה ✅" : "כבויה ⚠️ (חסר הסוד WA_APP_SECRET)") + "\nכספים בבוט: " + (c.fin ? "מותר לך" : "לא מורשה");
   if (!media && t) { const pre = await preRoute(c, t); if (pre) return pre; }
   // image/video waiting for the missing detail (usually the project)
   let tt = t;
@@ -148,6 +148,7 @@ async function route(c: Ctx, text: string, media: { id: string; video: boolean }
       const proj = (t.length <= 80 ? matchProject(t, t, pr || []) : null) || (pr || []).find((p: any) => p.id === pp.projId) || null;
       if (!kindW) { if (t.length <= 80) return "זו תוכנית, קבלה או תיעוד? כתוב אחת מהמילים האלה" + (proj ? "" : " ואת שם הפרויקט (" + list + ")") + ", או 'בטל'."; }
       else if (kindW === "rcpt") {
+        if (!c.fin) { await db.from("bot_pending").delete().eq("phone", c.from); return "אין לך הרשאה לכספים בבוט, אז לא שמרתי את הקבלה."; }
         if (pp.ext !== "pdf") return "קבלה אפשר לשלוח כ-PDF או כתמונה. הקובץ הזה אינו PDF. כתוב 'תוכנית' או 'תיעוד', או 'בטל'.";
         await db.from("bot_pending").delete().eq("phone", c.from);
         const dl = await db.storage.from("photos").download(pp.path);
