@@ -48,13 +48,26 @@
       if (!data?.length) return "אין הזמנות פתוחות.";
       return "הזמנות פתוחות:\n" + data.map((o: any) => `• ${o.item} (${pNames[o.project_id] || ""}) · ${o.status}`).join("\n");
     }
+    case "weekly_input": {
+      if (c.role !== "worker") return "את העדכון השבועי מאשרים באפליקציה, בגאנט של הפרויקט.";
+      if (!proj) return needProj;
+      const txt = String(a.note || a.title || text || "").trim();
+      if (!txt) return "اكتب ما اكتمل، ما توقف، وما العمل الأسبوع القادم.";
+      const d = il(); const sunday = ymd(new Date(d.getFullYear(), d.getMonth(), d.getDate() - d.getDay()));
+      const { error } = await db.from("weekly_updates").upsert({ project_id: proj.id, week_start: sunday, worker_input: txt.slice(0, 2000),
+        worker_input_by: c.member?.user_id || null, worker_input_at: new Date().toISOString(), updated_at: new Date().toISOString() }, { onConflict: "project_id,week_start" });
+      if (error) return "تعذّر حفظ التحديث.";
+      await pushTo(await bossIds(), `${c.name || "פועל"}: קלט לעדכון השבועי`, `${proj.name}: ${txt.slice(0, 160)}`);
+      return "تم الإرسال إلى موشي ✓ هو يعتمد التحديث الأسبوعي.";
+    }
     // ----- documentation -----
     case "add_doc": {
       if (!proj) return needProj;
+      if (c.role === "worker" && !(c.projectIds || []).includes(proj.id)) return "هذا غير متاح لك";
       if (!mediaPath) return L(c, "שלח תמונה או וידאו עם הכיתוב.", "أرسل صورة أو فيديو مع وصف.");
       const stage = STAGES.includes(a.stage) ? a.stage : "אחר";
       const title = String(a.title || "").trim() || stage;
-      const { error } = await db.from("docs").insert({ project_id: proj.id, title, stage, note: a.note || null, photo: mediaPath, date: ymd(il()) });
+      const { error } = await db.from("docs").insert({ project_id: proj.id, title, stage, note: a.note || null, photo: mediaPath, date: ymd(il()), uploaded_by: c.member?.user_id || null, client_visible: false });
       if (error) return L(c, "לא הצלחתי לשמור את התיעוד.", "تعذّر حفظ التوثيق.");
       if (c.role === "worker") await pushTo(await bossIds(), `${c.name || "פועל"} שלח תיעוד`, `${title} · ${proj.name}`);
       return L(c, `נשמר ✓ תיעוד ב"${proj.name}": ${title}${stage ? " · " + stage : ""}${isVideo ? " · וידאו" : ""}`, `تم الحفظ ✓ ${proj.name}: ${title}`);
