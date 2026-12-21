@@ -2146,6 +2146,12 @@ revoke execute on function remind_open_items() from public, anon, authenticated;
 -- ---------- 1. השם "אמתי" (פעם אחת) ----------
 do $$ begin
   if not exists (select 1 from sec_migrations where key = 'name_amitai_v1') then
+    -- גיבוי השמות הישנים לפני השינוי (בתוך המסד, לא בגיטהאב)
+    create schema if not exists backup_v63;
+    revoke all on schema backup_v63 from public, anon, authenticated;
+    create table if not exists backup_v63.names as
+      select 'profiles'::text as tbl, id::text as id, name from profiles where name like '%אמיתי%'
+      union all select 'team_members', id::text, name from team_members where name like '%אמיתי%';
     update profiles set name = replace(name, 'אמיתי', 'אמתי') where name like '%אמיתי%';
     update team_members set name = replace(name, 'אמיתי', 'אמתי') where name like '%אמיתי%';
     insert into sec_migrations(key) values ('name_amitai_v1');
