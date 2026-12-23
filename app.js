@@ -2371,6 +2371,7 @@ function schedTabHtml(p){
   }
   var sm=sSummary(p);
   h+='<div class="sec" style="margin-top:12px"><h2>גאנט</h2><button class="btn btn-accent" data-act="sopen">'+ico('gantt',20)+'מסך מלא</button></div>';
+  if(isStaff())h+='<div class="gedit"><button class="btn btn-line" data-act="sedit">'+ico('plus',20)+'שלב חדש</button><button class="btn btn-line" data-act="sweek">'+ico('plus',20)+'שבוע</button><button class="btn btn-line" data-act="sset">שבועות ותאריכים</button></div>';
   if(sm)h+='<div class="card" style="margin-bottom:10px"><div class="row1"><b>שבוע '+sm.cw+' מתוך '+sm.weeks+'</b>'+(sm.late?chip('warn','מפגר'):chip('ok','בזמן'))+'</div>'+sLineHtml(sm)+
     (sm.now.length?'<div style="margin-top:6px">עכשיו: '+esc(sm.now.slice(0,4).join(', '))+'</div>':'')+(sm.block.length?'<div class="blk">מעכב ('+sm.block.length+'): '+esc(sm.block.slice(0,4).join(', '))+'</div>':'')+'<div class="muted" style="margin-top:6px">התקדמות מחושבת '+sm.act+'% · יעד '+sm.exp+'% · אמינות '+sm.confidence+'</div>'+forecastHtml(p,sm)+'</div>'+weeklyUpdateHtml(p);
   h+='<div class="sgwrap">'+sGrid(p,{compact:true,edit:true})+'</div>';
@@ -2386,8 +2387,8 @@ function vSched(){
   var h='<div class="sfull"><header class="shead noprint"><div class="shead-in"><button class="backlink" data-act="sback">'+ico('back',20)+'חזרה לפרויקט</button>'+
     '<div class="stitle"><span class="muted2">פרויקט</span><b>'+esc(p.name)+'</b></div>'+
     '<nav class="stabs" aria-label="תצוגות גאנט">'+[['time','לוח זמנים'],['week','פירוט שבועי'],['resp','אחריות ואספקות']].map(function(t){return '<button data-act="stab" data-v="'+t[0]+'" aria-pressed="'+(tab===t[0])+'">'+t[1]+'</button>';}).join('')+'</nav>'+
-    '<div class="sbtns">'+(tab==='resp'?'<button class="btn btn-line" data-act="add" data-e="resp" data-project="'+esc(p.id)+'">+ פריט</button>':'<button class="btn btn-line" data-act="sedit">+ שורה</button>')+'<button class="btn btn-line" data-act="sset">הגדרות</button><button class="btn btn-accent" data-act="sprint">הדפס / PDF</button></div></div></header>';
-  h+='<main class="swrap noprint"><div class="sinfo"><div><h1>לוח זמנים – '+esc(p.name)+'</h1><div class="muted">'+sWeeks(p)+' שבועות · שבוע 1: '+bd(sWeekLabel(p,1))+(p.sched_goal?' · יעד: '+esc(p.sched_goal):'')+'</div></div>'+
+    '<div class="sbtns">'+(tab==='resp'?'<button class="btn btn-line" data-act="add" data-e="resp" data-project="'+esc(p.id)+'">+ פריט</button>':'<button class="btn btn-line" data-act="sedit">+ שלב</button><button class="btn btn-line" data-act="sweek">+ שבוע</button>')+'<button class="btn btn-line" data-act="sset">הגדרות</button><button class="btn btn-accent" data-act="sprint">הדפס / PDF</button></div></div></header>';
+  h+='<main class="swrap noprint"><div class="sinfo"><div><h1>לוח זמנים – '+esc(p.name)+'</h1><div class="muted">'+sWeeks(p)+' שבועות · שבוע 1: '+bd(sWeekLabel(p,1))+(p.sched_goal?' · סיום מתוכנן: '+esc(p.sched_goal):'')+'</div></div>'+
     (sm?'<div class="schips">'+chip('neutral','היום: שבוע '+sm.cw+' מתוך '+sm.weeks)+(sm.block.length?chip('warn',sm.block.length+' מעכבים'):chip('ok','הכול בזמן'))+'</div>':'')+'</div>';
   if(tab==='time')h+='<div class="sgwrap big">'+sGrid(p,{edit:true})+'</div>';
   else if(tab==='week')h+='<div class="sgwrap big">'+sWeeklyHtml(p)+'</div>';
@@ -2841,6 +2842,7 @@ document.addEventListener('click',function(ev){
   else if(a==='accexport'){accExport();}
   else if(a==='snew'){sSetOpen(+el.getAttribute('data-tpl'));}
   else if(a==='sset'){sSetOpen(-1);}
+  else if(a==='sweek'){(async function(){var p=byId('projects',UI.projectId);if(!p)return;var w=Math.min(30,sWeeks(p)+1);var r=await sb.from('projects').update({sched_weeks:w}).eq('id',p.id).select('id');if(r.error||!r.data||!r.data.length){toast('לא נשמר. נסה שוב.');return;}await loadTable('projects');toast('נוסף שבוע ('+w+' שבועות) ✓');})();}
   else if(a==='ssave'){sSetSave();}
   else if(a==='sopen'){UI.view='sched';UI.schedTab=el.getAttribute('data-st')||'time';window.scrollTo(0,0);render();}
   else if(a==='sback'){UI.view='project';UI.tab='gantt';window.scrollTo(0,0);render();}
@@ -3322,4 +3324,19 @@ async function workerAddTask(){
 }
 render();
 if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}
+/* new version check: an app left open picks up an update by itself */
+var VCHK=0;
+function checkNewVersion(){
+  if(!APP_VER||Date.now()-VCHK<60000)return;VCHK=Date.now();
+  fetch('index.html?_='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():'';}).then(function(t){
+    var m=/app\.js\?v=(\d+)/.exec(t||'');if(!m||m[1]===APP_VER)return;
+    if(!form&&!document.querySelector('.stmenu')){location.reload();return;}
+    if(document.querySelector('.vbar'))return;
+    var d=document.createElement('div');d.className='utoast vbar';d.setAttribute('role','status');
+    d.innerHTML='<span>יש גרסה חדשה ('+m[1]+')</span><button type="button">עדכן</button>';
+    d.querySelector('button').onclick=function(){location.reload();};document.body.appendChild(d);
+  }).catch(function(){});
+}
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')checkNewVersion();});
+setInterval(checkNewVersion,10*60000);
 })();

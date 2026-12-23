@@ -794,3 +794,11 @@ html,body{overflow-x:clip}
 .pcard{cursor:pointer}
 .leadchips{align-items:center}
 .tadd input{width:auto;min-width:0}
+
+/* v65.1: one rule for every outline button on a dark (navy) surface */
+:is(.band,.ceo-band,.shead,.sgh,.swh,.rhd,.nav) .btn-line,.bandbtn{background:rgba(255,255,255,.12)!important;color:#fff!important;border:1.5px solid rgba(255,255,255,.8)!important;font-weight:700}
+:is(.band,.ceo-band,.shead,.sgh,.swh,.rhd,.nav) .btn-line:active,.bandbtn:active{background:rgba(255,255,255,.25)!important}
+:is(.band,.ceo-band,.shead) .btn-line svg{color:#fff}
+.gedit{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.gedit .btn{min-height:46px;font-size:15px;padding:0 14px}
+:is(.band,.ceo-band,.shead) .btn-accent{background:var(--accent)!important;color:#1F2A38!important}
