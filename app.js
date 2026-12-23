@@ -4,7 +4,7 @@ var SUPABASE_URL='https://jaaidfpfeihxfhzxsuak.supabase.co';
 var SUPABASE_KEY='sb_publishable_I7m0DLUAqWRNdkKdPq9JBw_2khMl1No';
 var sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 
-var TABLES=['projects','tasks','expenses','suppliers','orders','docs','messages','events','profiles','client_projects','plans','team_members','project_suppliers','supplier_docs','worker_access','gantt_items','sched_rows','resp_items','payments','change_requests','leads','stage_dependencies','weekly_updates','infra_items'];
+var TABLES=['projects','tasks','expenses','suppliers','orders','docs','messages','events','profiles','client_projects','plans','team_members','project_suppliers','supplier_docs','worker_access','gantt_items','sched_rows','resp_items','payments','change_requests','leads','stage_dependencies','weekly_updates','infra_items','topics','doc_stages'];
 var S={plans:[],projects:[],tasks:[],expenses:[],suppliers:[],orders:[],docs:[],messages:[],events:[],profiles:[],client_projects:[],team_members:[],project_suppliers:[],supplier_docs:[],worker_access:[],gantt_items:[],sched_rows:[],resp_items:[],payments:[],change_requests:[],leads:[],stage_dependencies:[],weekly_updates:[],infra_items:[]};
 var loaded={};
 var AUTH={state:'loading',uid:null,name:'',role:'',msg:'',ok:'',fin:false,exp:false};
@@ -382,6 +382,8 @@ function isPdf(p){return /\.pdf$/i.test(p||'');}
 function mediaTag(p,full){if(isPdf(p))return '<span class="pdft">PDF</span>';return isVid(p)?'<video src="'+purl(p)+'#t=0.1" preload="metadata" muted playsinline'+(full?' controls':'')+'></video>'+(full?'':'<span class="vplay">'+ico('play',26)+'</span>'):'<img loading="lazy" decoding="async" src="'+purl(p)+'" alt="">';}
 function isStaff(){return AUTH.role==='admin'||AUTH.role==='team'||AUTH.role==='ceo';}
 function isAdmin(){return AUTH.role==='admin';}
+function canUsers(){return AUTH.role==='admin'||!!AUTH.partner;}
+function isPartner(){return !!AUTH.partner;}
 
 var I={play:'<polygon points="6 4 20 12 6 20 6 4" fill="currentColor"/>',
  home:'<path d="M4 11l8-7 8 7v9H4z"/><path d="M8 20v-6h8v6"/><rect x="4" y="19" width="16" height="2" fill="var(--accent)" stroke="none"/>',
@@ -429,6 +431,9 @@ var F={
   {k:'projectId',l:'פרויקט',t:'project',req:1},{k:'title',l:'מה צריך לעשות',t:'text',req:1},{k:'title_ar',l:'כותרת בערבית (לא חובה, לעובד שטח)',t:'text'},
   {k:'assignee_ids',l:'אחראים (אפשר לבחור כמה – כולם יקבלו התראה)',t:'assignees'},{k:'due',l:'עד תאריך',t:'date'},{k:'due_time',l:'שעה (לא חובה, תזכורת חצי שעה לפני)',t:'time'},{k:'area',l:'תחום',t:'select',o:areaList,d:'כללי',add:1},{k:'kind',l:'סוג',t:'select',o:[['משימה','משימה'],['פגישה','פגישה']],d:'משימה',seg:1},{k:'remind',l:'תזכורת בטלפון (דרך יומן גוגל)',t:'select',o:['ללא','בבוקר של היום (8:00)','יום לפני (18:00)'],d:'ללא'},{k:'status',l:'סטטוס',t:'select',o:[['לביצוע','לביצוע'],['בתהליך','בעבודה'],['ממתין להחלטה','מחכה'],['הושלם','בוצע']],d:'לביצוע',seg:1},
   {k:'stage_id',l:'שלב בגאנט',t:'stage'},{k:'weight',l:'השפעה על התקדמות',t:'select',o:[['1','רגיל'],['3','גדול']],d:'1',seg:1},{k:'required_for_stage',l:'חובה לסגירת שלב',t:'bool',cl:'בלי המשימה הזו השלב לא נסגר'},{k:'evidence_required',l:'תיעוד',t:'select',o:[['','ללא'],['photo','תמונה'],['infrastructure','תשתית'],['approval','אישור'],['signature','חתימה']],d:'',seg:1},{k:'blocked_reason',l:'תקוע? למה',t:'select',o:[['','לא תקוע'],['material','מחכה לחומר'],['client','מחכה ללקוח'],['architect','מחכה לאדריכלית'],['subcontractor','מחכה לקבלן משנה'],['crew','חסר צוות'],['weather','מזג אוויר'],['other','אחר']],d:''},{k:'notes',l:'הערות',t:'textarea'},{k:'photo',l:'תמונה או וידאו (לא חובה)',t:'photo',vid:1},{k:'client_visible',l:'להציג ללקוח',t:'bool',cl:'הלקוח יראה את המשימה באזור שלו'}]},
+ topic:{title:'נושא',col:'topics',fields:[
+  {k:'title',l:'נושא',t:'text',req:1},{k:'owner',l:'אחראי',t:'select',o:['שנינו','אבי','אמתי'],d:'שנינו',seg:1},
+  {k:'status',l:'מצב',t:'select',o:['לא דובר','דובר','בוצע'],d:'לא דובר',seg:1},{k:'decision',l:'החלטה',t:'textarea'}]},
  resp:{title:'פריט אחריות / אספקה / הזמנה',col:'resp_items',fields:[
   {k:'projectId',l:'פרויקט',t:'project',req:1},{k:'grp',l:'באחריות',t:'select',o:[['client','הלקוח'],['client_supply','אספקות של הלקוח'],['architect','האדריכלית'],['office','מוישי / המשרד']],d:'client'},
   {k:'item',l:'פריט',t:'text',req:1},{k:'note',l:'הערה',t:'text'},{k:'stage',l:'שלב בגאנט (למשל: גבס)',t:'text'},{k:'week',l:'שבוע',t:'number'},
@@ -474,7 +479,8 @@ var F={
   {k:'title',l:'כותרת (לא חובה)',t:'text'},{k:'link',l:'קישור (דרייב וכו׳, לא חובה)',t:'url'},{k:'date',l:'תאריך',t:'date',d:'today'},{k:'note',l:'הערה',t:'textarea'}]},
  doc:{title:'תיעוד',col:'docs',fields:[
   {k:'photo',l:'תמונה או וידאו',t:'photo',vid:1},{k:'projectId',l:'פרויקט',t:'project',req:1},
-  {k:'stage',l:'תחום',t:'select',o:['חשמל','אינסטלציה','איטום','ריצוף','בנייה','הריסה','משימה','אחר'],d:'אחר'},
+  {k:'stage',l:'תחום',t:'text',list:'dstage',d:'אחר'},{k:'substage',l:'תת-תחום (לא חובה)',t:'text',list:'dsub'},
+  {k:'infra',l:'תיק תשתיות',t:'bool',cl:'גם לתיק תשתיות'},{k:'infra_note',l:'איזו תשתית ולמה (לא חובה)',t:'text'},
   {k:'link',l:'קישור (גוגל דרייב וכו׳, לא חובה, לקבצים גדולים)',t:'url'},{k:'date',l:'תאריך',t:'date',d:'today'},{k:'note',l:'הערה',t:'textarea'},{k:'client_visible',l:'אזור הלקוח',t:'bool',cl:'להציג ללקוח באזור האישי'}]},
  lead:{title:'מתעניין',col:'leads',fields:[
   {k:'clientName',l:'שם',t:'text',req:1},{k:'phone',l:'טלפון (לוואטסאפ)',t:'tel'},{k:'email',l:'מייל',t:'email'},
@@ -543,11 +549,11 @@ function projectCard(p){
   var pct=sm?sm.act:(hasG?schedOverall(p):(tasks.length?Math.round(done/tasks.length*100):0));
   var pctLabel=hasG?'התקדמות גאנט':'התקדמות משימות';
   var spent=sum(S.expenses.filter(function(x){return x.projectId===p.id;}));
-  return '<button class="pcard" data-act="project" data-id="'+esc(p.id)+'">'+
-   '<div class="row1"><div class="name">'+esc(p.name)+'</div>'+chip(PROJ_CHIP[p.status]||'neutral',pstl(p.status))+'</div>'+
+  return '<div class="pcard" role="button" tabindex="0" data-act="project" data-id="'+esc(p.id)+'">'+
+   '<div class="row1"><div class="name">'+esc(p.name)+'</div>'+(isStaff()?stBtn('project',p):chip(PROJ_CHIP[p.status]||'neutral',pstl(p.status)))+'</div>'+
    (p.address?'<div class="muted">'+esc(p.address)+'</div>':'')+
    '<div class="bar" role="img" aria-label="התקדמות '+pct+' אחוז"><i style="width:'+pct+'%"></i></div>'+
-   '<div class="meta"><span>'+open+' משימות פתוחות</span>'+(EXP()?'<span>'+money(spent)+'</span>':'')+'</div></button>';
+   '<div class="meta"><span>'+open+' משימות פתוחות</span>'+(EXP()?'<span>'+money(spent)+'</span>':'')+'</div></div>';
 }
 var PSORT=[['az','לפי א-ב'],['status','לפי סטטוס'],['new','החדשים ראשון'],['old','הישנים ראשון']];
 var PST=['בהתחלה','בביצוע','בפינישים','הסתיים','סיום'];
@@ -665,7 +671,7 @@ function taskRow(showProj,editable,t){
   var due=t.due?(overdue?chip('warn','באיחור · '+fdate(t.due)+dtm):'<span class="muted">'+fdate(t.due)+dtm+'</span>'):'';
   var tick=editable?'<button class="tick '+cls+(UI.justDone===t.id?' pop':'')+'" data-act="toggle" data-id="'+esc(t.id)+'" aria-label="'+(t.status==='הושלם'?'החזר לביצוע':'סמן כהושלם')+'">'+(t.status==='הושלם'?ico('check',20):'')+'</button>':'<span class="tick '+cls+'">'+(t.status==='הושלם'?ico('check',20):'')+'</span>';
   var main=(t.photo?'<span class="tthumb">'+mediaTag(t.photo)+'</span>':'')+'<div class="t"'+(t.status==='הושלם'?' style="text-decoration:line-through;opacity:.7"':'')+'>'+(t.kind==='פגישה'?ico('cal',16)+' ':'')+esc(t.title)+'</div><div class="muted">'+(showProj?esc(pname(t.projectId))+(t.due?' · ':''):'')+due+'</div>';
-  var chips=asgNames(t).map(function(n){return chip('info',n);}).join('')+(t.status!=='לביצוע'&&t.status!=='הושלם'?chip(TASK_CHIP[t.status]||'neutral',stl(t.status)):'')+(t.area&&t.area!=='כללי'?chip('neutral',t.area):'');
+  var chips=asgNames(t).map(function(n){return chip('info',n);}).join('')+(editable&&isStaff()?stBtn('task',t):(t.status!=='לביצוע'&&t.status!=='הושלם'?chip(TASK_CHIP[t.status]||'neutral',stl(t.status)):''))+(t.area&&t.area!=='כללי'?chip('neutral',t.area):'');
   return '<div class="item">'+tick+'<div class="tcol">'+(editable?'<button class="main" data-act="edit" data-e="task" data-id="'+esc(t.id)+'">'+main+'</button>':'<div class="main">'+main+'</div>')+(chips?'<div class="tchips">'+chips+'</div>':'')+'</div></div>';
 }
 function sortTasks(a){return a.slice().sort(function(x,y){
@@ -758,7 +764,7 @@ function leadCard(l){
   var over=leadOverdue(l),stale=leadQuoteStale(l),profit=leadProfit(l);
   var meta=[l.work_type,l.address].filter(Boolean).join(' · ');
   var src=(l.source||'')+(l.source_name?' · '+l.source_name:'');
-  var chips=chip(LEAD_CHIP[l.status]||'info',l.status||'חדש');
+  var chips='';
   if(l.owner)chips+=chip('neutral','אחראי: '+[l.owner,l.owner2].filter(Boolean).filter(function(v,i,a){return a.indexOf(v)===i;}).join(' + '));
   if(l.contact_name)chips+=chip('neutral','איש קשר: '+l.contact_name);
   if(over)chips+=chip('warn','מעקב באיחור · '+fdate(l.next_followup_date));
@@ -781,7 +787,7 @@ function leadCard(l){
     (src?'<div class="muted">'+esc(src)+(l.phone?' · <span class="ltr">'+esc(l.phone)+'</span>':'')+'</div>':'')+
     (moneyLine?'<div class="muted" style="font-weight:700">'+esc(moneyLine)+'</div>':'')+
     '</button>'+callBtns(l.phone,l.clientName)+'</div>'+
-    '<div class="leadchips">'+chips+'</div>'+
+    '<div class="leadchips">'+stBtn('lead',l)+chips+'</div>'+
     (acts?'<div class="leadacts">'+acts+'</div>':'')+'</div>';
 }
 function leadList(){
@@ -937,7 +943,7 @@ function vProject(){
   var docs=S.docs.filter(function(d){return d.projectId===p.id;});
   var msgs=S.messages.filter(function(m){return m.projectId===p.id;});
   var spent=sum(exps),bud=Number(p.budget)||0,pct=bud?Math.min(100,Math.round(spent/bud*100)):0;
-  var h=bandHtml(p.name,null,{back:'כל הפרויקטים',sub2:p.address||'',right:'<div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px">'+chip(PROJ_CHIP[p.status]||'neutral',pstl(p.status))+'<div style="display:flex;gap:8px"><button class="btn btn-line" style="min-height:40px;font-size:15px;color:var(--on-navy);border-color:var(--navy-sub)" data-act="report">דוחות</button><button class="btn btn-line" style="min-height:40px;font-size:15px;color:var(--on-navy);border-color:var(--navy-sub)" data-act="edit" data-e="project" data-id="'+esc(p.id)+'">עריכה</button></div></div>'});
+  var h=bandHtml(p.name,null,{back:'כל הפרויקטים',sub2:p.address||'',right:'<div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px">'+stBtn('project',p)+'<div style="display:flex;gap:8px"><button class="btn bandbtn" data-act="report">דוחות</button><button class="btn bandbtn" data-act="edit" data-e="project" data-id="'+esc(p.id)+'">עריכה</button></div></div>'});
   h+='<main class="wrap" style="'+PULL+'">'+(p.clientName||p.clientPhone?'<div class="card" style="padding:10px 14px;margin-bottom:12px"><span class="muted">לקוח: '+esc(p.clientName||'')+(p.clientPhone?' · <span class="ltr">'+esc(p.clientPhone)+'</span>':'')+'</span></div>':'');
   var plans=S.plans.filter(function(x){return x.projectId===p.id;});
   var meets=allEvents().filter(function(e){return e.projectId===p.id;}).sort(function(a,b){return (String(a.date||'')+String(a.startTime||'')).localeCompare(String(b.date||'')+String(b.startTime||''));});
@@ -983,11 +989,11 @@ function vProject(){
   }else if(UI.tab==='suppliers'){
     h+=projSuppliersHtml(p);
   }else if(UI.tab==='docs'){
-    h+='<div class="sec" style="margin-top:12px"><h2>תיעוד</h2>'+addBtn('doc','הוסף',p.id)+'</div>';
+    h+='<div class="sec" style="margin-top:12px"><h2>תיעוד</h2><div style="display:flex;gap:8px;align-items:center"><button class="link" data-act="dstopen">תחומים</button>'+addBtn('doc','הוסף',p.id)+'</div></div>';
     h+=docs.length?'<div class="docs">'+docs.slice().sort(function(a,b){return String(b.date||'').localeCompare(String(a.date||''));}).map(function(d){
-      return '<div><button class="doc" style="width:100%" data-act="edit" data-e="doc" data-id="'+esc(d.id)+'"><div class="im">'+(d.photo?mediaTag(d.photo):d.link?ico('link',34):ico('image',34))+'</div><div class="tx"><div class="t" style="font-weight:700">'+esc(d.title||d.stage||'תיעוד')+'</div><div class="muted">'+(d.stage&&d.stage!==d.title?esc(d.stage)+' · ':'')+fdate(d.date)+(d.note?' · '+esc(d.note):'')+'</div></div></button>'+(d.link?'<a class="btn btn-line" style="margin-top:6px;min-height:38px;font-size:14px;width:100%" href="'+esc(d.link)+'" target="_blank" rel="noopener">'+ico('link',18)+' פתח קישור</a>':'')+'</div>';}).join('')+'</div>':emptyBox('עוד אין תיעוד. צלם תמונה ראשונה.');
+      return '<div><button class="doc" style="width:100%" data-act="edit" data-e="doc" data-id="'+esc(d.id)+'"><div class="im">'+(d.photo?mediaTag(d.photo):d.link?ico('link',34):ico('image',34))+'</div><div class="tx"><div class="t" style="font-weight:700">'+esc(d.title||d.stage||'תיעוד')+'</div><div class="muted">'+(d.stage&&d.stage!==d.title?esc(d.stage)+' · ':'')+(d.substage?esc(d.substage)+' · ':'')+(d.infra?'תשתיות · ':'')+fdate(d.date)+(d.note?' · '+esc(d.note):'')+'</div></div></button>'+(d.link?'<a class="btn btn-line" style="margin-top:6px;min-height:38px;font-size:14px;width:100%" href="'+esc(d.link)+'" target="_blank" rel="noopener">'+ico('link',18)+' פתח קישור</a>':'')+'</div>';}).join('')+'</div>':emptyBox('עוד אין תיעוד. צלם תמונה ראשונה.');
   }else if(UI.tab==='infra'){
-    h+=infraStaffHtml(p);
+    h+=infraLooseHtml(p)+infraStaffHtml(p);
   }else if(UI.tab==='client'){
     h+=clientTabHtml(p);
   }else{
@@ -1174,7 +1180,7 @@ var ROLES=[['pending','ממתין לאישור'],['admin','מנהל'],['team','�
 function vUsers(){
   var h=bandHtml('משתמשים והרשאות',null,{back:'חזרה'});
   h+='<main class="wrap" style="'+PULL+'">';
-  if(isAdmin()&&S.team_members.length){
+  if(canUsers()&&S.team_members.length){
     var staffU=S.profiles.filter(function(u){return u.role==='admin'||u.role==='team'||u.role==='ceo'||u.role==='worker';});
     h+='<div class="card" style="margin-bottom:12px"><b>צוות העבודה</b><div class="muted" style="margin:4px 0 8px">חבר כל אחד מהצוות למשתמש שלו כדי שיקבל התראות על משימות שמשויכות אליו.</div>'+
       S.team_members.map(function(m){return '<div class="fld" style="margin:8px 0 0"><label for="tm_'+esc(m.id)+'">'+esc(m.name)+(m.title?' · '+esc(m.title):'')+'</label><select id="tm_'+esc(m.id)+'" data-tm="'+esc(m.id)+'"><option value="">לא מחובר</option>'+staffU.map(function(u){return '<option value="'+esc(u.id)+'"'+(m.user_id===u.id?' selected':'')+'>'+esc(u.name||u.email||'')+'</option>';}).join('')+'</select><input class="ltr" type="tel" inputmode="tel" data-tmph="'+esc(m.id)+'" value="'+esc(m.phone||'')+'" placeholder="טלפון לוואטסאפ (05...)" aria-label="טלפון של '+esc(m.name)+'" style="margin-top:6px"><input class="ltr" type="email" data-tmem="'+esc(m.id)+'" value="'+esc(m.email||'')+'" placeholder="ג׳ימייל (להזמנות ביומן גוגל)" aria-label="ג׳ימייל של '+esc(m.name)+'" style="margin-top:6px"></div>';}).join('')+'</div>';
@@ -1183,15 +1189,15 @@ function vUsers(){
   if(isAdmin())h+='<div class="card" style="margin-bottom:12px"><b>תרגום לערבית</b><div class="muted" style="margin:4px 0 8px">פרויקטים ומשימות מתורגמים לערבית אוטומטית בכל שמירה. כפתור זה מתרגם את מה שכבר קיים.</div><button class="btn btn-accent" data-act="trall">תרגם הכול לערבית</button></div>';
   h+='<div class="card muted" style="margin-bottom:12px">מי שנרשם ממתין עד שתבחר לו תפקיד. צוות רואה ועורך הכול. רואה חשבון רואה הוצאות בלבד. לקוח רואה רק את האזור האישי של הפרויקטים ששייכת לו. אדריכלית רואה רק את התוכניות, המסמכים והמשימות שלה בפרויקטים ששייכת לה.</div><div class="stack">';
   S.profiles.slice().sort(function(a,b){return (a.role==='pending'?0:1)-(b.role==='pending'?0:1);}).forEach(function(u){
-    var me=u.id===AUTH.uid;
+    var me=u.id===AUTH.uid,lockU=u.role==='admin'&&!me;
     h+='<div class="card"><div class="name">'+esc(u.name||u.email||'')+(me?' (אני)':'')+'</div><div class="muted ltr">'+esc(u.email||'')+'</div>'+
-     '<div class="fld" style="margin:10px 0 0"><label class="sr" for="r_'+esc(u.id)+'">תפקיד</label><select id="r_'+esc(u.id)+'" data-role="'+esc(u.id)+'"'+(me?' disabled':'')+'>'+ROLES.map(function(r){return '<option value="'+r[0]+'"'+(u.role===r[0]?' selected':'')+'>'+r[1]+'</option>';}).join('')+'</select></div>'+(me||!isAdmin()?'':'<div style="margin-top:10px"><button class="btn btn-danger" data-act="deluser" data-id="'+esc(u.id)+'">מחק משתמש</button></div>');
+     '<div class="fld" style="margin:10px 0 0"><label class="sr" for="r_'+esc(u.id)+'">תפקיד</label><select id="r_'+esc(u.id)+'" data-role="'+esc(u.id)+'"'+(me||lockU?' disabled':'')+'>'+ROLES.filter(function(r){return r[0]!=='admin'||isAdmin()||u.role==='admin';}).map(function(r){return '<option value="'+r[0]+'"'+(u.role===r[0]?' selected':'')+'>'+r[1]+'</option>';}).join('')+'</select></div>'+(lockU?'<div class="muted" style="margin-top:6px">המנהל הראשי. רק הוא יכול לשנות את עצמו.</div>':'')+(me||lockU||!canUsers()?'':'<div style="margin-top:10px"><button class="btn btn-danger" data-act="deluser" data-id="'+esc(u.id)+'">מחק משתמש</button></div>');
     if(u.role==='client'||u.role==='architect'){
       h+='<div style="margin-top:10px"><b style="font-size:15px">'+(u.role==='architect'?'פרויקטים של האדריכלית:':'פרויקטים של הלקוח:')+'</b>'+(S.projects.length?S.projects.map(function(p){
         var on=S.client_projects.some(function(c){return c.user_id===u.id&&c.projectId===p.id;});
         return '<label class="chk"><input type="checkbox" data-cp="'+esc(u.id)+'|'+esc(p.id)+'"'+(on?' checked':'')+'> '+esc(p.name)+'</label>';}).join(''):' אין פרויקטים')+'</div>';
     }
-    if(u.role==='worker'&&isAdmin()){
+    if(u.role==='worker'&&canUsers()){
       h+='<div style="margin-top:10px"><b style="font-size:15px">פרויקטים שעובד השטח רואה:</b><div class="muted" style="margin:2px 0 4px">הוא רואה רק משימות שמשויכות אליו, בפרויקטים שסימנת כאן.</div>'+(S.projects.length?S.projects.map(function(p){
         var on=S.worker_access.some(function(c){return c.user_id===u.id&&c.projectId===p.id;});
         return '<label class="chk"><input type="checkbox" data-wa="'+esc(u.id)+'|'+esc(p.id)+'"'+(on?' checked':'')+'> '+esc(p.name)+'</label>';}).join(''):' אין פרויקטים')+'</div>';
@@ -1210,7 +1216,7 @@ var WK={tasks:[],projects:[],stages:[],ok:false,showDone:false,mine:false,proj:'
 async function loadWorker(){
   var r=await sb.rpc('worker_tasks'),r2=await sb.rpc('worker_projects'),r3=await sb.rpc('worker_stages');
   if(!r.error&&!r2.error){WK.tasks=r.data||[];WK.projects=r2.data||[];WK.stages=r3.error?[]:(r3.data||[]);WK.ok=true;WK.err=false;}else{WK.err=true;}
-  render();
+  render();loadWorkerExtra();
   try{
     var need=[];WK.tasks.forEach(function(t){if(t.photo&&!PHOTO[t.photo]&&need.indexOf(t.photo)<0)need.push(t.photo);});
     if(need.length){var sr=await sb.storage.from('photos').createSignedUrls(need,21600);if(sr.data){sr.data.forEach(function(d){if(d.signedUrl&&d.path)PHOTO[d.path]=d.signedUrl;});render();}}
@@ -1236,7 +1242,8 @@ function vWorker(){
   h+='<div class="card" style="margin-top:12px"><b>تحديث أسبوعي</b><div class="muted" style="margin:4px 0 8px">اكتب ما اكتمل، ما توقف، وما العمل الأسبوع القادم. موشي يعتمد التحديث نهائياً.</div><div class="fld" style="margin:0"><label class="sr" for="wweekly">تحديث أسبوعي</label><textarea id="wweekly" rows="3" placeholder="اكتمل... / توقف بسبب... / الأسبوع القادم..."></textarea></div><button class="btn btn-accent" style="width:100%;margin-top:8px" data-act="wweekly">إرسال إلى موشي</button></div>';
   if(!pushOn()&&pushSupported())h+='<div class="card" style="margin-top:12px"><b>الإشعارات</b><div class="muted" style="margin:4px 0 8px">فعّل الإشعارات لتصلك المهام الجديدة.</div><button class="btn btn-accent" data-act="pushon">تفعيل الإشعارات</button><div class="muted" id="pushst" style="margin-top:6px"></div></div>';
   h+=''
-  h+='<div class="filters" style="margin-top:8px"><button class="fchip" data-act="wproj" data-id="" aria-pressed="'+(!WK.proj)+'">كل المشاريع</button>'+WK.projects.map(function(p){return '<button class="fchip" data-act="wproj" data-id="'+esc(p.id)+'" aria-pressed="'+(WK.proj===p.id)+'">'+esc(p.name_ar||p.name)+(p.name_ar&&p.name&&p.name_ar!==p.name?' · '+esc(p.name):'')+'</button>';}).join('')+'</div>';
+  h+='<div class="filters" style="margin-top:8px"><button class="fchip" data-act="wmine" data-v="0" aria-pressed="'+(!WK.mine)+'">كل المهام</button><button class="fchip" data-act="wmine" data-v="1" aria-pressed="'+(!!WK.mine)+'">مهامي</button></div>';
+  h+='<div class="filters" style="margin-top:4px"><button class="fchip" data-act="wproj" data-id="" aria-pressed="'+(!WK.proj)+'">كل المشاريع</button>'+WK.projects.map(function(p){return '<button class="fchip" data-act="wproj" data-id="'+esc(p.id)+'" aria-pressed="'+(WK.proj===p.id)+'">'+esc(p.name_ar||p.name)+(p.name_ar&&p.name&&p.name_ar!==p.name?' · '+esc(p.name):'')+'</button>';}).join('')+'</div>';
   var list=WK.projects.filter(function(p){return !WK.proj||p.id===WK.proj;}),any=false;
   list.forEach(function(p){
     var ts=open.filter(function(t){return t.project_id===p.id;}).sort(function(a,b){return String(a.due||'9999').localeCompare(String(b.due||'9999'));});
@@ -1244,6 +1251,7 @@ function vWorker(){
     h+='<div class="sec"><h2>'+esc(p.name_ar||p.name)+(p.name_ar&&p.name&&p.name_ar!==p.name?' <span class="he" dir="rtl" lang="he" style="font-size:15px">· '+esc(p.name)+'</span>':'')+'</h2></div>'+(p.address?'<div class="muted" style="margin:-6px 0 8px">'+esc(p.address_ar||p.address)+(p.address_ar&&p.address&&p.address_ar!==p.address?' · <span class="he" dir="rtl" lang="he">'+esc(p.address)+'</span>':'')+'</div>':'')+'<div class="stack">'+ts.map(row).join('')+'</div>';
   });
   if(!any)h+=emptyBox('لا توجد مهام مفتوحة 👍');
+  h+=workerExtraHtml();
   if(done.length){
     h+='<div style="text-align:center;margin:18px 0 6px"><button class="link" data-act="wshowdone">'+(WK.showDone?'إخفاء المنجزة':'عرض المهام المنجزة ('+done.length+')')+'</button></div>';
     if(WK.showDone)h+='<div class="stack">'+done.map(row).join('')+'</div>';
@@ -1276,16 +1284,18 @@ function navHtml(){
   var more=[['suppliers','ספקים','people']];
   if(EXP()){more.push(['expenses','הוצאות','receipt']);more.push(['@reportall','דוחות','report']);}
   if(isAdmin()||isCeo())more.push(['ceo',isCeo()?'הדשבורד שלי':'תצוגת מנכ״ל','gantt']);
+  if(isPartner())more.unshift(['topics','נושאים','chat']);
   if(isStaff())more.push(['security','אבטחה ויומן','lock']);
-  var pend=isAdmin()?S.profiles.filter(function(p){return p.role==='pending';}).length:0;
-  if(isAdmin())more.push(['users','משתמשים והרשאות'+(pend?' ('+pend+')':''),'user']);
+  var pend=canUsers()?S.profiles.filter(function(p){return p.role==='pending';}).length:0;
+  if(canUsers())more.push(['users','משתמשים והרשאות'+(pend?' ('+pend+')':''),'user']);
   var moreOn=more.some(function(m){return m[0]===cur;});
   var sheet=UI.more?'<div class="msheet" role="dialog" aria-label="עוד מסכים"><button class="mshade" data-act="more" aria-label="סגור"></button><div class="mbox"><div class="mgrid">'+more.map(function(m){
       return m[0].charAt(0)==='@'?'<button class="mi" data-act="'+m[0].slice(1)+'">'+ico(m[2],26)+'<span>'+esc(m[1])+'</span></button>':'<button class="mi" data-act="nav" data-v="'+m[0]+'"'+(cur===m[0]?' aria-current="page"':'')+'>'+ico(m[2],26)+'<span>'+esc(m[1])+'</span></button>';}).join('')+
       '<button class="mi" data-act="logout">'+ico('out',26)+'<span>התנתקות</span></button></div><div class="muted" style="text-align:center;margin-top:10px">'+verTxt()+'</div></div></div>':'';
   var dsk='';if(isAdmin()||isCeo())dsk+='<button class="xtra" data-act="nav" data-v="ceo"'+(cur==='ceo'?' aria-current="page"':'')+'>'+ico('gantt',24)+'<span>מנכ״ל</span></button>';
+  if(isPartner())dsk='<button class="xtra" data-act="nav" data-v="topics"'+(cur==='topics'?' aria-current="page"':'')+'>'+ico('chat',24)+'<span>נושאים</span>'+(topicOpen()?'<span class="navbdg">'+topicOpen()+'</span>':'')+'</button>'+dsk;
   if(isStaff())dsk+='<button class="xtra" data-act="nav" data-v="security"'+(cur==='security'?' aria-current="page"':'')+'>'+ico('lock',24)+'<span>אבטחה</span></button>';
-  if(isAdmin())dsk+='<button class="xtra" data-act="nav" data-v="users"'+(cur==='users'?' aria-current="page"':'')+'>'+ico('user',24)+'<span>משתמשים</span>'+(pend?'<span class="navbdg">'+pend+'</span>':'')+'</button>';
+  if(canUsers())dsk+='<button class="xtra" data-act="nav" data-v="users"'+(cur==='users'?' aria-current="page"':'')+'>'+ico('user',24)+'<span>משתמשים</span>'+(pend?'<span class="navbdg">'+pend+'</span>':'')+'</button>';
   dsk+='<button class="xtra" data-act="logout">'+ico('out',24)+'<span>יציאה</span></button>';
   var moreBtn='<button class="mob-more" data-act="more" aria-expanded="'+(!!UI.more)+'"'+(moreOn?' aria-current="page"':'')+'>'+ico('more',24)+'<span>עוד</span>'+(pend?'<span class="navbdg">'+pend+'</span>':'')+'</button>';
   return '<nav class="nav" aria-label="ניווט ראשי"><img class="navlogo" src="'+LOGO+'" alt="פדר"><div class="wrap">'+items.map(function(i){return '<button data-act="nav" data-v="'+i[0]+'"'+(i[4]?' class="xtra"':'')+(cur===i[0]?' aria-current="page"':'')+'>'+ico(i[2],24)+'<span>'+i[1]+'</span>'+(i[3]?'<span class="navbdg" aria-label="'+i[3]+' במעקב באיחור">'+i[3]+'</span>':'')+'</button>';}).join('')+dsk+moreBtn+'</div></nav>'+sheet;
@@ -1320,7 +1330,7 @@ function draw(){
     if(v==='ceo'){app.innerHTML=vCeo();h=null;}
     else if(v==='sched'){app.innerHTML=vSched();h=null;}
     else if(v==='toorder')h=vToOrder();else if(v==='projects')h=vProjects();else if(v==='project')h=vProject();else if(v==='tasks')h=vTasks();
-    else if(v==='leads')h=vLeads();else if(v==='suppliers')h=vSuppliers();else if(v==='expenses')h=vExpenses();else if(v==='calendar')h=vCalendar();else if(v==='report')h=vReport();else if(v==='users')h=vUsers();else if(v==='security')h=vSecurity();else h=vHome();
+    else if(v==='topics'&&isPartner())h=vTopics();else if(v==='leads')h=vLeads();else if(v==='suppliers')h=vSuppliers();else if(v==='expenses')h=vExpenses();else if(v==='calendar')h=vCalendar();else if(v==='report')h=vReport();else if(v==='users')h=vUsers();else if(v==='security')h=vSecurity();else h=vHome();
     if(h!==null)app.innerHTML=h+navHtml();
   }
   if(isStaff()){gEnsure();gSyncBot();}
@@ -1389,7 +1399,7 @@ function fieldHtml(f,val){
     var vd=!!f.vid;
     inp='<div class="ph"><div class="phprev" id="phprev">'+(val?mediaTag(val,true):ico('camera',40))+'</div>'+
       '<div class="grid2"><span class="btn btn-navy filebtn">'+ico('camera',22)+'צלם תמונה<input type="file" accept="image/*" capture="environment" class="photoin" aria-label="צלם במצלמה"></span>'+
-      '<span class="btn btn-line filebtn">'+ico('image',22)+(f.pdf?'מהגלריה או קובץ PDF':vd?'תמונה/וידאו מהגלריה':'מהגלריה')+'<input type="file" accept="'+(f.pdf?'image/*,application/pdf':vd?'image/*,video/*':'image/*')+'" class="photoin" aria-label="בחר מהגלריה"></span></div>'+
+      '<span class="btn btn-line filebtn">'+ico('image',22)+(f.pdf?'מהגלריה או קובץ PDF':vd?'תמונה/וידאו מהגלריה':'מהגלריה')+'<input type="file"'+(vd&&!form.id?' multiple':'')+' accept="'+(f.pdf?'image/*,application/pdf':vd?'image/*,video/*':'image/*')+'" class="photoin" aria-label="בחר מהגלריה"></span></div>'+
       (vd?'<div class="grid2" style="margin-top:8px"><span class="btn btn-navy filebtn" style="grid-column:1/-1">'+ico('play',22)+'צלם וידאו (עד 50MB)<input type="file" accept="video/*" capture="environment" class="photoin" aria-label="צלם וידאו"></span></div>':'')+
       (val?'<button type="button" class="btn btn-line" data-act="rmphoto">הסר</button>':'')+'</div>';
   }
@@ -1412,6 +1422,7 @@ function openForm(e,id,defs){
   });
   html+='<datalist id="dl_suppliers">'+S.suppliers.map(function(s){return '<option value="'+esc(s.name)+'">';}).join('')+'</datalist>';
   html+='<datalist id="dl_fields">'+supplierFields().map(function(s){return '<option value="'+esc(s)+'">';}).join('')+'</datalist>';
+  html+='<datalist id="dl_dstage">'+docStages().map(function(s){return '<option value="'+esc(s)+'">';}).join('')+'</datalist><datalist id="dl_dsub">'+docSubs().map(function(s){return '<option value="'+esc(s)+'">';}).join('')+'</datalist>';
   html+='<datalist id="dl_stages">'+STAGES.map(function(s){return '<option value="'+esc(s)+'">';}).join('')+'</datalist>';
   html+='<p class="ferr" id="ferr" role="alert"></p><div class="fbtns"><button class="btn btn-accent" type="submit" id="fsave">שמור</button><button class="btn btn-line" type="button" data-act="closeSheet">ביטול</button></div>';
   if(doc)html+='<div class="fdelrow"><button class="btn btn-danger" type="button" id="fdel" data-act="delete">מחק</button></div>';
@@ -1500,7 +1511,7 @@ async function submitForm(ev){
     if(data.status==='הושלם'){if(!(exT&&exT.done_at))data.done_at=new Date().toISOString();}
     else if(exT&&exT.done_at)data.done_at=null;
   }
-  if(form.e==='doc'){data.title=data.stage||'תיעוד';if(!form.id)data.uploaded_by=AUTH.uid;if(form.infra){data.infra_item_id=form.infra.id;data.infra_system=form.infra.system;data.room=form.infra.room;data.stage_id=form.infra.stage_id||null;data.title=form.infra.system+' · '+form.infra.room;data.client_visible=false;}}
+  if(form.e==='doc'){data.title=data.stage||'תיעוד';if(!form.id)data.uploaded_by=AUTH.uid;if(form.infra){data.infra_item_id=form.infra.id;data.infra_system=form.infra.system;data.room=form.infra.room;data.stage_id=form.infra.stage_id||null;data.title=form.infra.system+' · '+form.infra.room;data.client_visible=false;data.infra=true;}if(!data.infra)data.infra_note=null;}
   if(form.e==='resp'){var exR=form.id?byId('resp_items',form.id):null;data.week=data.week?Math.round(data.week):null;data.done_at=data.done?((exR&&exR.done_at)||new Date().toISOString()):null;}
   if(form.e==='resp'){
     data.published=!!data.audience;data.audience=data.audience||null;
@@ -1581,7 +1592,17 @@ async function submitForm(ev){
         data.photo=path;
       }else if(form.removed){data.photo=null;}
     }
-    var r=await saveRow(cfg.col,toRow(data),form.id);if(r.error)throw r.error;
+    var r;
+    if(form.e==='doc'&&!form.id&&form.files&&form.files.length){
+      for(var mi=0;mi<form.files.length;mi++){
+        var mf=form.files[mi],mv=/^video\//.test(mf.type),mext=((mf.name||'').match(/\.([A-Za-z0-9]{2,4})$/)||[])[1]||'mp4';
+        btn.textContent='מעלה '+(mi+1)+' מתוך '+form.files.length+'…';
+        var mb=mv?mf:await shrink(mf),mp=AUTH.uid+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+(mv?'.'+mext.toLowerCase():'.jpg');
+        var mu=await sb.storage.from('photos').upload(mp,mb,{contentType:mv?(mf.type||'video/mp4'):'image/jpeg'});
+        if(mu.error)throw new Error('העלאה '+(mi+1)+' נכשלה: '+(mu.error.message||''));
+        r=await saveRow('docs',toRow(Object.assign({},data,{photo:mp})));if(r.error)throw r.error;
+      }
+    }else{r=await saveRow(cfg.col,toRow(data),form.id);if(r.error)throw r.error;}
     if(trId)translateRow(trTable,trId);
     if(form.e==='task'){
       var tw=null;
@@ -2126,7 +2147,7 @@ var RESP_GRP=[['client','באחריות הלקוח'],['client_supply','אספק�
 function respGrpName(g){for(var i=0;i<RESP_GRP.length;i++)if(RESP_GRP[i][0]===g)return RESP_GRP[i][1];return g||'';}
 function sRows(p){return S.sched_rows.filter(function(r){return r.projectId===p.id;}).sort(function(a,b){return (a.section===b.section?0:(a.section==='client'?1:-1))||((+a.sort||0)-(+b.sort||0))||(a.createdAt-b.createdAt);});}
 function sResp(p){return S.resp_items.filter(function(r){return r.projectId===p.id;}).sort(function(a,b){return ((+a.sort||0)-(+b.sort||0))||(a.createdAt-b.createdAt);});}
-function hasSched(p){return S.sched_rows.some(function(r){return r.projectId===p.id;});}
+function hasSched(p){return !!p.sched_start||S.sched_rows.some(function(r){return r.projectId===p.id;});}
 function sunday(d){return new Date(d.getFullYear(),d.getMonth(),d.getDate()-d.getDay());}
 function sWeeks(p){return Math.max(1,Math.min(30,+p.sched_weeks||5));}
 function sStart(p){return pd(p.sched_start)||pd(todayStr());}
@@ -2399,11 +2420,13 @@ async function sSetSave(){
   var st=$('#ss_s').value,wk=parseInt($('#ss_w').value,10)||5,goal=$('#ss_g').value.trim();
   if(!st){ferr('בחר תאריך התחלה.');return;}
   form.busy=true;var tpl=form.tpl,pid=form.id;
-  var r=await saveRow('projects',{sched_start:st,sched_weeks:Math.max(1,Math.min(30,wk)),sched_goal:goal||null},pid);
-  if(r.error){form.busy=false;ferr('לא נשמר. נסה שוב.');return;}
+  var row={sched_start:st,sched_weeks:Math.max(1,Math.min(30,wk)),sched_goal:goal||null},r;
+  for(var i=0;i<4;i++){r=await sb.from('projects').update(row).eq('id',pid).select('id');var m=r.error&&String(r.error.message||'').match(/Could not find the '([^']+)' column/);if(!m)break;delete row[m[1]];}
+  if(r.error){form.busy=false;ferr('הגאנט לא נשמר: '+(r.error.message||'שגיאה')+'. נסה שוב.');return;}
+  if(!r.data||!r.data.length){form.busy=false;ferr('הגאנט לא נשמר: אין לך הרשאה לערוך את הפרויקט הזה. פנה למוישי.');return;}
   if(tpl===1){try{await sTemplate(pid);}catch(e){}}
   await Promise.all([loadTable('projects'),loadTable('sched_rows'),loadTable('resp_items')]);
-  closeSheet();if(tpl===0||tpl===1){UI.view='sched';UI.schedTab='time';window.scrollTo(0,0);render();}
+  closeSheet();toast('הגאנט נשמר ✓');if(tpl===0||tpl===1){setTimeout(function(){UI.projectId=pid;UI.view='sched';UI.schedTab='time';window.scrollTo(0,0);render();},150);}
 }
 var STPL={rows:[
  ['contractor','גבס',{1:70,2:100}],['contractor','ריצוף חדרים רטובים',{1:100}],['contractor','חיפוי קירות חדרים רטובים',{2:100}],['contractor','ריצוף מדרגות',{2:100}],
@@ -2724,6 +2747,15 @@ async function ceoQuickSave(){
 document.addEventListener('click',function(ev){
   var el=ev.target.closest('[data-act]');if(!el)return;
   var a=el.getAttribute('data-act'),id=el.getAttribute('data-id');
+  if(a==='stmenu'){ev.preventDefault();ev.stopPropagation();stMenuOpen(el);return;}
+  if(a==='stset'){stSet(el.getAttribute('data-e'),id,el.getAttribute('data-v'));return;}
+  if(a==='stclose'){stMenuClose();return;}
+  if(a==='topicadd'){topicAdd();return;}
+  if(a==='topicf'){UI.topicF=el.getAttribute('data-v');render();return;}
+  if(a==='dstopen'){dstOpen();return;}
+  if(a==='dstadd'||a==='dstdel'||a==='dstsubadd'||a==='dstsubdel'){dstAct(a,el);return;}
+  if(a==='infraunset'){sb.from('docs').update({infra:false,infra_note:null}).eq('id',id).then(function(){loadTable('docs');});return;}
+  if(a==='wtadd'){workerAddTask();return;}
   if(a==='tasksby'){UI.taskFilter=el.getAttribute('data-v');UI.view='tasks';window.scrollTo(0,0);render();}
   else if(a==='hjump'){var tg=document.getElementById(el.getAttribute('data-v'));if(tg)tg.scrollIntoView({behavior:'smooth',block:'start'});}
   else if(a==='more'){UI.more=!UI.more;render();}
@@ -2873,9 +2905,19 @@ document.addEventListener('change',function(ev){
     var ti=$('#f_title');if(ti&&!ti.value)ti.value=f2.name.replace(/\.[^.]+$/,'');
   }else if(t.classList&&t.classList.contains('photoin')&&form){
     var f=t.files&&t.files[0];if(!f)return;
+    if(t.files.length>1&&form.e==='doc'){
+      var fl=[].slice.call(t.files),big=fl.filter(function(x){return /^video\//.test(x.type)&&x.size>50*1024*1024;});
+      if(big.length){ferr(big.length+' סרטונים גדולים מ-50MB לא יעלו.');fl=fl.filter(function(x){return big.indexOf(x)<0;});}else ferr('');
+      form.files=fl.slice(0,30);form.file=null;form.removed=false;
+      var pv=$('#phprev');if(pv){pv.innerHTML='<div class="mprev">'+form.files.map(function(x,i){var u=URL.createObjectURL(x);return /^video\//.test(x.type)?'<video src="'+u+'" muted playsinline></video>':'<img src="'+u+'" alt="">';}).join('')+'</div><div class="muted" style="text-align:center">'+form.files.length+' קבצים יעלו, כל אחד כתיעוד נפרד</div>';}
+      return;
+    }
+    form.files=null;
     if(/^video\//.test(f.type)&&f.size>50*1024*1024){ferr('הסרטון גדול מדי ('+Math.round(f.size/1048576)+'MB). המקסימום 50MB, צלם סרטון קצר יותר.');t.value='';return;}
     ferr('');form.file=f;form.removed=false;
     var p=$('#phprev');if(p&&/pdf/i.test(f.type)){p.innerHTML='<span class="pdft">PDF</span> '+esc(f.name||'');}else if(p){var isv=/^video\//.test(f.type),im=document.createElement(isv?'video':'img');if(isv){im.controls=true;im.muted=true;im.setAttribute('playsinline','');}else im.alt='';im.src=URL.createObjectURL(f);p.innerHTML='';p.appendChild(im);}
+  }else if(t.getAttribute&&t.getAttribute('data-dst')){dstRename(t.getAttribute('data-dst'),t.value);
+  }else if(t.getAttribute&&t.getAttribute('data-infraset')){if(t.value)infraSet(t.getAttribute('data-infraset'),t.value);
   }else if(t.getAttribute&&t.getAttribute('data-rp')){UI.repPhotos=t.checked;render();
   }else if(t.getAttribute&&t.getAttribute('data-ro')){UI.repOpen=t.checked;render();
   }else if(t.getAttribute&&t.getAttribute('data-respdone')){respToggle(t.getAttribute('data-respdone'),t.checked);
@@ -2892,14 +2934,14 @@ document.addEventListener('change',function(ev){
       SEC.msg=rr.error?'אין הרשאה לשנות.':'';
       await loadTable('profiles');
       var me=S.profiles.filter(function(x){return x.id===AUTH.uid;})[0];
-      if(me){var stf=(AUTH.role==='admin'||AUTH.role==='team'||AUTH.role==='ceo');AUTH.fin=!!me.finance_access&&stf;AUTH.exp=!!me.expenses_access&&stf;}
+      if(me){var stf=(AUTH.role==='admin'||AUTH.role==='team'||AUTH.role==='ceo');AUTH.fin=!!me.finance_access&&stf;AUTH.partner=!!me.partner&&stf&&AUTH.role!=='admin';AUTH.exp=!!me.expenses_access&&stf;}
       if(!FIN()){['payments'].forEach(function(x){S[x]=[];RAW[x]=[];SIG[x]='';});}
       if(!EXP()){S.expenses=[];RAW.expenses=[];SIG.expenses='';try{localStorage.removeItem('feder_snap_'+AUTH.uid);}catch(e){}}
       loadAll();render();});
   }else if(t.getAttribute&&t.getAttribute('data-finmfa')){
     sb.rpc('set_fin_mfa',{on_off:t.checked}).then(function(rr){if(rr.error){SEC.msg='אין הרשאה.';}secLoad();});
   }else if(t.getAttribute&&t.getAttribute('data-role')){
-    sb.from('profiles').update({role:t.value}).eq('id',t.getAttribute('data-role')).then(function(){loadTable('profiles');});
+    sb.from('profiles').update({role:t.value}).eq('id',t.getAttribute('data-role')).select('id').then(function(r){if(r.error||!r.data||!r.data.length)toast(r.error&&/המנהל הראשי|עצמך/.test(r.error.message||'')?r.error.message:'אין הרשאה לשנות את המשתמש הזה.');loadTable('profiles');});
   }else if(t.getAttribute&&t.getAttribute('data-wa')){
     var wp=t.getAttribute('data-wa').split('|');
     (t.checked?sb.from('worker_access').upsert({user_id:wp[0],project_id:wp[1]},{onConflict:'user_id,project_id'}):sb.from('worker_access').delete().eq('user_id',wp[0]).eq('project_id',wp[1])).then(function(){loadTable('worker_access');});
@@ -2933,7 +2975,7 @@ document.addEventListener('submit',function(ev){
   else if(id==='mfaen'){ev.preventDefault();mfaVerifyEnroll();}
   else if(id==='msgf'){ev.preventDefault();sendMsg(ev.target);}
 });
-document.addEventListener('keydown',function(ev){if(ev.key==='Escape'&&form)closeSheet();});
+document.addEventListener('keydown',function(ev){var rb=ev.target&&ev.target.closest&&ev.target.closest('[role=button][data-act]');if(rb&&rb===ev.target&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();rb.click();return;}if(ev.key==='Escape'&&document.querySelector('.stmenu')){stMenuClose();return;}if(ev.key==='Escape'&&form)closeSheet();});
 
 /* ---------- auth + data ---------- */
 async function doLogin(){
@@ -3086,7 +3128,7 @@ async function boot(session){
   var r=await sb.from('profiles').select('name,role,finance_access,expenses_access').eq('id',AUTH.uid).maybeSingle();
   var pr=r.data||{};
   AUTH.name=pr.name||'';AUTH.role=pr.role||'pending';
-  var stf=(AUTH.role==='admin'||AUTH.role==='team'||AUTH.role==='ceo');AUTH.fin=!!pr.finance_access&&stf;AUTH.exp=!!pr.expenses_access&&stf;
+  var stf=(AUTH.role==='admin'||AUTH.role==='team'||AUTH.role==='ceo');AUTH.fin=!!pr.finance_access&&stf;AUTH.partner=!!pr.partner&&stf&&AUTH.role!=='admin';AUTH.exp=!!pr.expenses_access&&stf;
   if(AUTH.role==='pending'){AUTH.state='pending';render();return;}
   try{var aa=await sb.auth.mfa.getAuthenticatorAssuranceLevel();SEC.aal=aa.data&&aa.data.currentLevel;
     if(aa.data&&aa.data.nextLevel==='aal2'&&aa.data.currentLevel!=='aal2'){AUTH.state='mfa';AUTH.msg='';render();return;}}catch(e){}
@@ -3111,6 +3153,173 @@ var lastRKey='';
   var k=[AUTH.state,AUTH.role,UI.view,UI.projectId,UI.tab,UI.projSup,UI.clientProject,WK.proj].join('|');
   if(k!==lastRKey){lastRKey=k;var ap=document.getElementById('app');ap.classList.remove('enter');void ap.offsetWidth;ap.classList.add('enter');setTimeout(function(){ap.classList.remove('enter');},900);}
 }catch(e){}};})();
+/* ---------- v65: one status button on every card ---------- */
+var STM={
+  task:{col:'tasks',opts:function(){return ['לביצוע','בתהליך','ממתין להחלטה','הושלם'].map(function(v){return [v,stl(v)];});}},
+  project:{col:'projects',opts:function(){return [['בהתחלה','בהתחלה'],['בביצוע','בביצוע'],['בפינישים','גמרים'],['הסתיים','הסתיים']];}},
+  lead:{col:'leads',opts:function(){return LEAD_STAGES.map(function(v){return [v,v];});}},
+  topic:{col:'topics',opts:function(){return [['לא דובר','לא דובר'],['דובר','דובר'],['בוצע','בוצע']];}}
+};
+var ST_CLS={'לא דובר':'warn','דובר':'run','בוצע':'ok','הושלם':'ok','בתהליך':'warn','ממתין להחלטה':'start','לביצוע':'neutral'};
+function stBtn(e,row){
+  var v=row.status||'',lab=(STM[e].opts().filter(function(o){return o[0]===v;})[0]||[v,v||'בחר'])[1];
+  var cls=e==='project'?(PROJ_CHIP[v]||'neutral'):e==='lead'?(LEAD_CHIP[v]||'info'):(ST_CLS[v]||'neutral');
+  return '<button type="button" class="stbtn c-'+cls+'" data-act="stmenu" data-e="'+e+'" data-id="'+esc(row.id)+'" aria-haspopup="menu" aria-label="'+esc((e==='lead'?'שלב: ':'סטטוס: ')+lab+'. לחיצה לשינוי')+'">'+esc(lab)+'<span aria-hidden="true">⌄</span></button>';
+}
+function stMenuOpen(btn){
+  stMenuClose();
+  var e=btn.getAttribute('data-e'),id=btn.getAttribute('data-id'),cfg=STM[e];if(!cfg)return;
+  var row=byId(cfg.col,id);if(!row)return;
+  var m=document.createElement('div');m.className='stmenu';m.setAttribute('role','menu');
+  m.innerHTML=cfg.opts().map(function(o){return '<button type="button" role="menuitemradio" aria-checked="'+(row.status===o[0])+'" data-act="stset" data-e="'+e+'" data-id="'+esc(id)+'" data-v="'+esc(o[0])+'">'+(row.status===o[0]?'✓ ':'')+esc(o[1])+'</button>';}).join('');
+  var sh=document.createElement('button');sh.className='stshade';sh.setAttribute('aria-label','סגור');sh.setAttribute('data-act','stclose');
+  document.body.appendChild(sh);document.body.appendChild(m);
+  var r=btn.getBoundingClientRect(),mh=m.offsetHeight,mw=Math.max(180,m.offsetWidth);
+  var top=r.bottom+6;if(top+mh>innerHeight-80)top=Math.max(10,r.top-mh-6);
+  var right=Math.max(10,innerWidth-r.right);if(innerWidth-right-mw<10)right=Math.max(10,innerWidth-mw-10);
+  m.style.top=top+'px';m.style.right=right+'px';
+  var first=m.querySelector('[aria-checked="true"]')||m.querySelector('button');if(first)first.focus();
+}
+function stMenuClose(){document.querySelectorAll('.stmenu,.stshade').forEach(function(x){x.remove();});}
+async function stSet(e,id,v){
+  stMenuClose();
+  var cfg=STM[e],row=byId(cfg.col,id);if(!row||row.status===v)return;
+  var old=row.status,upd={status:v};
+  if(e==='task'){upd.done_at=v==='הושלם'?new Date().toISOString():null;}
+  if(e==='topic'){upd.done_at=v==='בוצע'?new Date().toISOString():null;upd.updated_at=new Date().toISOString();}
+  row.status=v;render();
+  var r=await sb.from(cfg.col).update(upd).eq('id',id).select('id');
+  if(r.error||!r.data||!r.data.length){row.status=old;render();toast('לא נשמר. נסה שוב.');return;}
+  await loadTable(cfg.col);
+  if(e==='topic'&&v==='בוצע')undoToast('הנושא עבר ל״בוצע״',function(){stSet('topic',id,old);});
+  else if(e==='task'&&v==='הושלם')undoToast('המשימה סומנה כבוצעה',function(){stSet('task',id,old);});
+}
+function undoToast(t,fn){
+  document.querySelectorAll('.utoast').forEach(function(x){x.remove();});
+  var d=document.createElement('div');d.className='utoast';d.setAttribute('role','status');
+  d.innerHTML='<span>'+esc(t)+'</span><button type="button">בטל</button>';
+  d.querySelector('button').onclick=function(){d.remove();fn();};
+  document.body.appendChild(d);setTimeout(function(){d.remove();},6000);
+}
+
+/* ---------- v65: Avi and Amitai topics (private to the two of them) ---------- */
+function topicOpen(){return (S.topics||[]).filter(function(t){return t.status==='לא דובר';}).length;}
+function vTopics(){
+  var all=(S.topics||[]).slice().sort(function(a,b){return String(b.created_at||'').localeCompare(String(a.created_at||''));});
+  var f=UI.topicF||'open';
+  var h=bandHtml('נושאים','אבי ואמתי בלבד',{back:'חזרה'});
+  h+='<main class="wrap" style="'+PULL+'">';
+  h+='<form class="card tadd" id="topicf" onsubmit="return false"><label class="sr" for="tp_t">נושא חדש</label><input id="tp_t" placeholder="נושא חדש" autocomplete="off" maxlength="200">'+
+     '<button class="btn btn-accent" type="submit" data-act="topicadd">'+ico('plus',20)+'הוסף</button></form>';
+  var cnt={open:all.filter(function(t){return t.status!=='בוצע';}).length,'לא דובר':topicOpen(),'דובר':all.filter(function(t){return t.status==='דובר';}).length,'בוצע':all.filter(function(t){return t.status==='בוצע';}).length};
+  h+='<div class="filters" role="group" aria-label="סינון">'+[['open','פתוחים'],['לא דובר','לא דובר'],['דובר','דובר'],['בוצע','בוצע'],['all','הכול']].map(function(o){
+    return '<button class="fchip" data-act="topicf" data-v="'+esc(o[0])+'" aria-pressed="'+(f===o[0])+'">'+esc(o[1])+(cnt[o[0]]!=null?' '+cnt[o[0]]:'')+'</button>';}).join('')+'</div>';
+  var list=all.filter(function(t){return f==='all'?true:f==='open'?t.status!=='בוצע':t.status===f;});
+  h+=list.length?'<div class="stack">'+list.map(topicCard).join('')+'</div>':emptyBox(f==='open'?'אין נושאים פתוחים.':'אין כאן נושאים.');
+  if(f==='open'){var done=all.filter(function(t){return t.status==='בוצע';});
+    if(done.length)h+='<details class="tdone"><summary>בוצע ('+done.length+')</summary><div class="stack">'+done.map(topicCard).join('')+'</div></details>';}
+  return h+'</main>';
+}
+function topicCard(t){
+  return '<div class="card topic'+(t.status==='בוצע'?' isdone':'')+'"><div class="row1"><button class="main tmain" data-act="edit" data-e="topic" data-id="'+esc(t.id)+'"><b>'+esc(t.title)+'</b>'+
+    '<span class="muted">'+esc(t.owner||'שנינו')+(t.decision?' · החלטה: '+esc(t.decision):'')+'</span></button>'+stBtn('topic',t)+'</div></div>';
+}
+async function topicAdd(){
+  var i=$('#tp_t'),v=i?i.value.trim():'';if(!v){if(i)i.focus();return;}
+  i.value='';var r=await sb.from('topics').insert({title:v,owner:'שנינו'});
+  if(r.error){i.value=v;toast('לא נשמר. נסה שוב.');return;}
+  await loadTable('topics');var j=$('#tp_t');if(j)j.focus();
+}
+
+/* ---------- v65: documentation domains you can edit ---------- */
+function docStages(){var top=(S.doc_stages||[]).filter(function(x){return !x.parent;}).sort(function(a,b){return (a.sort||0)-(b.sort||0)||String(a.name).localeCompare(String(b.name),'he');}).map(function(x){return x.name;});
+  if(!top.length)top=['חשמל','אינסטלציה','איטום','ריצוף','בנייה','הריסה','משימה','אחר'];
+  S.docs.forEach(function(d){if(d.stage&&top.indexOf(d.stage)<0)top.push(d.stage);});return top;}
+function docSubs(st){var o=(S.doc_stages||[]).filter(function(x){return x.parent&&(!st||x.parent===st);}).map(function(x){return x.name;});
+  S.docs.forEach(function(d){if(d.substage&&(!st||d.stage===st)&&o.indexOf(d.substage)<0)o.push(d.substage);});return o;}
+function dstOpen(){
+  form={e:'_dst'};
+  var tops=docStages();
+  var html='<div class="scrim" data-act="closeSheet"></div><form class="sheet" role="dialog" aria-modal="true" aria-labelledby="dst_h" onsubmit="return false"><h2 id="dst_h" tabindex="-1">תחומים</h2>'+
+    '<p class="muted" style="margin:0 0 10px">שינוי שם מעדכן גם את כל התיעוד הקיים.</p>'+
+    tops.map(function(n){var subs=docSubs(n);return '<div class="dstrow"><div class="dsttop"><label class="sr" for="dst_'+esc(n)+'">תחום</label><input value="'+esc(n)+'" data-dst="'+esc(n)+'" aria-label="שם התחום">'+
+      '<button type="button" class="btn btn-line" data-act="dstdel" data-v="'+esc(n)+'" aria-label="מחק את '+esc(n)+'">מחק</button></div>'+
+      '<div class="dstsubs">'+subs.map(function(sn){return '<span class="chip c-neutral">'+esc(sn)+' <button type="button" class="link" data-act="dstsubdel" data-p="'+esc(n)+'" data-v="'+esc(sn)+'" aria-label="מחק תת-תחום '+esc(sn)+'">✕</button></span>';}).join('')+
+      '<button type="button" class="link" data-act="dstsubadd" data-p="'+esc(n)+'">+ תת-תחום</button></div></div>';}).join('')+
+    '<div class="dstnew"><label class="sr" for="dst_new">תחום חדש</label><input id="dst_new" placeholder="תחום חדש"><button type="button" class="btn btn-accent" data-act="dstadd">הוסף</button></div>'+
+    '<div class="fbtns"><button class="btn btn-line" type="button" data-act="closeSheet">סגור</button></div></form>';
+  $('#layer').innerHTML=html;pushOverlay('sheet');
+}
+async function dstEnsure(){ // first edit: write the current list so it can be changed
+  if((S.doc_stages||[]).some(function(x){return !x.parent;}))return;
+  await sb.from('doc_stages').insert(docStages().map(function(n,i){return {name:n,sort:i};}));await loadTable('doc_stages');
+}
+async function dstRename(oldN,newN){
+  newN=(newN||'').trim();if(!newN||newN===oldN)return;
+  await dstEnsure();
+  var row=(S.doc_stages||[]).filter(function(x){return !x.parent&&x.name===oldN;})[0];
+  var r=row?await sb.from('doc_stages').update({name:newN}).eq('id',row.id):await sb.from('doc_stages').insert({name:newN});
+  if(r.error){toast('השם כבר קיים או לא נשמר.');return;}
+  await sb.from('doc_stages').update({parent:newN}).eq('parent',oldN);
+  await sb.from('docs').update({stage:newN}).eq('stage',oldN);
+  await Promise.all([loadTable('doc_stages'),loadTable('docs')]);toast('עודכן ✓');dstOpen();
+}
+async function dstAct(a,el){
+  var v=el.getAttribute('data-v'),p=el.getAttribute('data-p');await dstEnsure();
+  if(a==='dstadd'){var n=($('#dst_new').value||'').trim();if(!n)return;var r=await sb.from('doc_stages').insert({name:n,sort:99});if(r.error){toast('התחום כבר קיים.');return;}}
+  else if(a==='dstdel'){if(!confirm('למחוק את התחום "'+v+'" מהרשימה? התיעוד הקיים לא נמחק.'))return;await sb.from('doc_stages').delete().is('parent',null).eq('name',v);await sb.from('doc_stages').delete().eq('parent',v);}
+  else if(a==='dstsubadd'){var sn=prompt('תת-תחום חדש ל"'+p+'"');sn=(sn||'').trim();if(!sn)return;await sb.from('doc_stages').insert({name:sn,parent:p});}
+  else if(a==='dstsubdel'){await sb.from('doc_stages').delete().eq('parent',p).eq('name',v);}
+  await loadTable('doc_stages');dstOpen();
+}
+/* infra file: docs marked "also for infrastructure" that still need a room/system */
+function infraLooseHtml(p){
+  var loose=S.docs.filter(function(d){return d.projectId===p.id&&d.infra&&!d.infra_item_id;});
+  if(!loose.length)return '';
+  var its=infraItems(p);
+  return '<div class="sec"><h2>לסידור</h2>'+chip('warn',String(loose.length))+'</div><div class="stack">'+loose.map(function(d){
+    return '<div class="card iloose">'+(d.photo?'<button class="doc" data-act="photo" data-id="'+esc(d.photo)+'"><div class="im">'+mediaTag(d.photo)+'</div></button>':'')+
+      '<div class="ilx"><b>'+esc(d.infra_note||d.note||d.stage||'תיעוד')+'</b><div class="muted">'+fdate(d.date)+(d.stage?' · '+esc(d.stage):'')+'</div>'+
+      (its.length?'<label class="sr" for="il_'+esc(d.id)+'">לשייך לחדר ומערכת</label><select id="il_'+esc(d.id)+'" data-infraset="'+esc(d.id)+'"><option value="">לשייך ל…</option>'+its.map(function(x){return '<option value="'+esc(x.id)+'">'+esc(x.system+' · '+x.room)+'</option>';}).join('')+'</select>':'<div class="muted">בונים רשימה למעלה, ואז משייכים.</div>')+
+      '<button class="link" data-act="infraunset" data-id="'+esc(d.id)+'">להוציא מתיק תשתיות</button></div></div>';}).join('')+'</div>';
+}
+async function infraSet(did,iid){
+  var x=byId('infra_items',iid);if(!x)return;
+  var r=await sb.from('docs').update({infra_item_id:x.id,infra_system:x.system,room:x.room,infra:true}).eq('id',did);
+  toast(r.error?'לא נשמר. נסה שוב.':'שויך ל'+x.system+' · '+x.room+' ✓');await loadTable('docs');
+}
+
+/* ---------- v65: foreman (Arabic) – docs, shared messages, add task ---------- */
+async function loadWorkerExtra(){
+  try{var d=await sb.rpc('worker_docs'),m=await sb.rpc('worker_messages');WK.docs=d.error?[]:(d.data||[]);WK.msgs=m.error?[]:(m.data||[]);
+    var need=WK.docs.filter(function(x){return x.photo&&!PHOTO[x.photo];}).map(function(x){return x.photo;}).slice(0,60);
+    if(need.length){var sr=await sb.storage.from('photos').createSignedUrls(need,21600);if(sr.data)sr.data.forEach(function(q){if(q.signedUrl&&q.path)PHOTO[q.path]=q.signedUrl;});}
+    render();}catch(e){}
+}
+function workerExtraHtml(){
+  var h='',pid=WK.proj;
+  var projs=WK.projects;
+  h+='<form class="card" id="wtaskf" style="margin-top:12px" onsubmit="return false" dir="rtl" lang="ar"><b>مهمة جديدة</b>'+
+    '<div class="fld" style="margin:8px 0 0"><label for="wt_t">المهمة</label><input id="wt_t" autocomplete="off" maxlength="200"></div>'+
+    '<div class="grid2" style="margin-top:8px"><div class="fld" style="margin:0"><label for="wt_p">المشروع</label><select id="wt_p">'+projs.map(function(p){return '<option value="'+esc(p.id)+'"'+(p.id===pid?' selected':'')+'>'+esc(p.name_ar||p.name)+'</option>';}).join('')+'</select></div>'+
+    '<div class="fld" style="margin:0"><label for="wt_d">حتى تاريخ</label><input id="wt_d" type="date"></div></div>'+
+    '<button class="btn btn-accent" type="submit" data-act="wtadd" style="margin-top:10px">'+ico('plus',20)+'إضافة</button></form>';
+  var ms=(WK.msgs||[]).filter(function(m){return !pid||m.project_id===pid;}).slice(0,5);
+  if(ms.length)h+='<div class="sec"><h2>رسائل المشروع</h2></div><div class="stack">'+ms.map(function(m){var p=projs.filter(function(q){return q.id===m.project_id;})[0];
+    return '<div class="item"><div class="main"><div class="t he" dir="rtl" lang="he">'+esc(m.body)+'</div><div class="muted">'+esc(p?(p.name_ar||p.name):'')+' · '+esc(String(m.created_at||'').slice(0,10).split('-').reverse().join('/'))+'</div></div></div>';}).join('')+'</div>';
+  var ds=(WK.docs||[]).filter(function(d){return (!pid||d.project_id===pid)&&(d.photo||d.link);}).slice(0,24);
+  if(ds.length)h+='<div class="sec"><h2>التوثيق</h2></div><div class="docs">'+ds.map(function(d){
+    return d.photo?'<button class="doc" data-act="photo" data-id="'+esc(d.photo)+'"><div class="im">'+(PHOTO[d.photo]?mediaTag(d.photo):ico('image',30))+'</div><div class="tx"><div class="muted">'+esc(d.stage||'')+(d.note?' · '+esc(d.note):'')+'</div></div></button>':
+      '<a class="btn btn-line" href="'+esc(/^https?:/i.test(d.link||'')?d.link:'#')+'" target="_blank" rel="noopener">'+ico('link',18)+' رابط</a>';}).join('')+'</div>';
+  return h;
+}
+async function workerAddTask(){
+  var t=($('#wt_t')||{}).value||'',p=($('#wt_p')||{}).value,d=($('#wt_d')||{}).value||null;t=t.trim();
+  if(!t){$('#wt_t').focus();return;}
+  var r=await sb.rpc('worker_add_task',{pid:p,task_title:t,task_due:d,for_me:true});
+  if(r.error||!r.data){toast('لم يتم الحفظ. حاول مرة أخرى.');return;}
+  toast('تمت إضافة المهمة ✓');await loadWorker();
+}
 render();
 if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}
 })();
