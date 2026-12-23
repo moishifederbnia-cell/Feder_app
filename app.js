@@ -1192,6 +1192,7 @@ function vUsers(){
     var me=u.id===AUTH.uid,lockU=u.role==='admin'&&!me;
     h+='<div class="card"><div class="name">'+esc(u.name||u.email||'')+(me?' (אני)':'')+'</div><div class="muted ltr">'+esc(u.email||'')+'</div>'+
      '<div class="fld" style="margin:10px 0 0"><label class="sr" for="r_'+esc(u.id)+'">תפקיד</label><select id="r_'+esc(u.id)+'" data-role="'+esc(u.id)+'"'+(me||lockU?' disabled':'')+'>'+ROLES.filter(function(r){return r[0]!=='admin'||isAdmin()||u.role==='admin';}).map(function(r){return '<option value="'+r[0]+'"'+(u.role===r[0]?' selected':'')+'>'+r[1]+'</option>';}).join('')+'</select></div>'+(lockU?'<div class="muted" style="margin-top:6px">המנהל הראשי. רק הוא יכול לשנות את עצמו.</div>':'')+(me||lockU||!canUsers()?'':'<div style="margin-top:10px"><button class="btn btn-danger" data-act="deluser" data-id="'+esc(u.id)+'">מחק משתמש</button></div>');
+    if(isAdmin()&&!me&&(u.role==='team'||u.role==='ceo'))h+='<label class="chk" style="margin-top:10px"><input type="checkbox" data-partner="'+esc(u.id)+'"'+(u.partner?' checked':'')+'> שותף: רואה \u201cנושאים\u201d ומנהל משתמשים</label>';
     if(u.role==='client'||u.role==='architect'){
       h+='<div style="margin-top:10px"><b style="font-size:15px">'+(u.role==='architect'?'פרויקטים של האדריכלית:':'פרויקטים של הלקוח:')+'</b>'+(S.projects.length?S.projects.map(function(p){
         var on=S.client_projects.some(function(c){return c.user_id===u.id&&c.projectId===p.id;});
@@ -2918,6 +2919,9 @@ document.addEventListener('change',function(ev){
     if(/^video\//.test(f.type)&&f.size>50*1024*1024){ferr('הסרטון גדול מדי ('+Math.round(f.size/1048576)+'MB). המקסימום 50MB, צלם סרטון קצר יותר.');t.value='';return;}
     ferr('');form.file=f;form.removed=false;
     var p=$('#phprev');if(p&&/pdf/i.test(f.type)){p.innerHTML='<span class="pdft">PDF</span> '+esc(f.name||'');}else if(p){var isv=/^video\//.test(f.type),im=document.createElement(isv?'video':'img');if(isv){im.controls=true;im.muted=true;im.setAttribute('playsinline','');}else im.alt='';im.src=URL.createObjectURL(f);p.innerHTML='';p.appendChild(im);}
+  }else if(t.getAttribute&&t.getAttribute('data-partner')){
+    var pu=t.getAttribute('data-partner'),pv=t.checked;
+    sb.from('profiles').update({partner:pv}).eq('id',pu).select('id').then(function(r){if(r.error||!r.data||!r.data.length){t.checked=!pv;toast(r.error&&r.error.message?r.error.message:'לא נשמר. נסה שוב.');}else toast(pv?'סומן כשותף ✓ (צריך לסגור ולפתוח את האפליקציה)':'הסימון הוסר');loadTable('profiles');});
   }else if(t.getAttribute&&t.getAttribute('data-dst')){dstRename(t.getAttribute('data-dst'),t.value);
   }else if(t.getAttribute&&t.getAttribute('data-infraset')){if(t.value)infraSet(t.getAttribute('data-infraset'),t.value);
   }else if(t.getAttribute&&t.getAttribute('data-rp')){UI.repPhotos=t.checked;render();
