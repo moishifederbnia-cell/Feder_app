@@ -693,7 +693,7 @@ function vTasks(){
     if(UI.taskFilter==='dec')return t.status==='ממתין להחלטה';
     if(UI.taskFilter==='done')return t.status==='הושלם';
     return true;});
-  var h=bandHtml('משימות',null,{right:'<button class="btn btn-accent" data-act="add" data-e="task">'+ico('plus',20)+'חדשה</button>'});
+  var h=bandHtml('משימות',null,{right:'<div style="display:flex;gap:8px"><button class="btn bandbtn" data-act="taskrep" data-id="">'+ico('report',20)+'דוח</button><button class="btn btn-accent" data-act="add" data-e="task">'+ico('plus',20)+'חדשה</button></div>'});
   h+='<main class="wrap" style="'+PULL+'">';
   h+='<div class="filters">'+[['open','פתוחות'],['dec','מחכות ('+S.tasks.filter(function(t){return t.status==='ממתין להחלטה';}).length+')'],['all','הכול'],['done','בוצעו']].map(function(x){return '<button class="fchip" data-act="tfilter" data-v="'+x[0]+'" aria-pressed="'+(UI.taskFilter===x[0])+'">'+x[1]+'</button>';}).join('')+'</div>';
   h+=projSelect('tproj','taskProject');
@@ -959,7 +959,7 @@ function vProject(){
   if(!EXP())tabs=tabs.filter(function(t){return t[4]!=='fin';});
   h+='<div class="pgrid" role="group" aria-label="חלקי הפרויקט">'+tabs.map(function(t){return '<button class="pic" data-act="tab" data-t="'+t[0]+'" aria-pressed="'+(UI.tab===t[0])+'"><span class="pcirc">'+ico(t[2],28)+(t[3]?'<span class="pcnt">'+t[3]+'</span>':'')+'</span><span class="plab">'+t[1]+'</span></button>';}).join('')+'</div>';
   if(UI.tab==='tasks'){
-    h+='<div class="sec" style="margin-top:12px"><h2>משימות</h2>'+addBtn('task','הוסף',p.id)+'</div>';
+    h+='<div class="sec" style="margin-top:12px"><h2>משימות</h2><div style="display:flex;gap:8px;align-items:center"><button class="btn btn-line" style="min-height:44px;font-size:15px" data-act="taskrep" data-id="'+esc(p.id)+'">'+ico('report',20)+'דוח</button>'+addBtn('task','הוסף',p.id)+'</div></div>';
     var tOpen=tasks.filter(function(t){return t.status!=='הושלם'||t.id===UI.justDone;}),tDone=tasks.filter(function(t){return t.status==='הושלם'&&t.id!==UI.justDone;});
     h+=tOpen.length?'<div class="stack">'+sortTasks(tOpen).map(taskRow.bind(null,false,true)).join('')+'</div>':emptyBox(tasks.length?'כל המשימות בפרויקט הושלמו ✓':'עוד אין משימות בפרויקט הזה.');
     if(tDone.length){
@@ -2880,6 +2880,7 @@ document.addEventListener('click',function(ev){
   else if(a==='addcontact'){var cc=$('#contacts');if(cc){cc.insertAdjacentHTML('beforeend',crowHtml());var ins=cc.querySelectorAll('.c_n');ins[ins.length-1].focus();}}
   else if(a==='rmcontact'){var rw=el.closest('.crow');if(rw)rw.remove();}
   else if(a==='openplan'){var pl=byId('plans',id);if(pl&&pl.file_path)openStored(pl.file_path);}
+  else if(a==='taskrep'){UI.reportProject=id||'';UI.reportType='open';UI.view='report';window.scrollTo(0,0);render();}
   else if(a==='reportall'){UI.reportProject='';UI.view='report';window.scrollTo(0,0);render();}
   else if(a==='schprint'){UI.reportProject=UI.projectId;UI.reportType='sched';UI.view='report';window.scrollTo(0,0);render();}
   else if(a==='report'){UI.reportProject=UI.projectId;UI.view='report';window.scrollTo(0,0);render();}
