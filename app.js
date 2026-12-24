@@ -3131,7 +3131,7 @@ function subscribe(){
 async function boot(session){
   if(!session){gForget();UI.view='home';UI.tab='tasks';UI.projectId=null;UI.clientProject=null;UI.infraQ='';UI.infraSys='';WK.ok=false;WK.tasks=[];WK.stages=[];WK.proj='';G.srv=false;G.linked=false;try{if(snapUid)localStorage.removeItem('feder_snap_'+snapUid);}catch(e){}AUTH={state:'login',uid:null,name:'',role:'',msg:'',ok:AUTH.ok||''};loaded={};render();return;}
   AUTH.uid=session.user.id;snapUid=AUTH.uid;
-  var r=await sb.from('profiles').select('name,role,finance_access,expenses_access').eq('id',AUTH.uid).maybeSingle();
+  var r=await sb.from('profiles').select('name,role,finance_access,expenses_access,partner').eq('id',AUTH.uid).maybeSingle();
   var pr=r.data||{};
   AUTH.name=pr.name||'';AUTH.role=pr.role||'pending';
   var stf=(AUTH.role==='admin'||AUTH.role==='team'||AUTH.role==='ceo');AUTH.fin=!!pr.finance_access&&stf;AUTH.partner=!!pr.partner&&stf&&AUTH.role!=='admin';AUTH.exp=!!pr.expenses_access&&stf;
