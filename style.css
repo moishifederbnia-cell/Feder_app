@@ -808,3 +808,12 @@ html,body{overflow-x:clip}
 .rt tr.rlate td{background:#FDF1E7}
 @media print{.rt tr.rlate td{background:#FDF1E7!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 .rep[lang="ar"]{font-family:inherit}
+/* v70: task photos */
+.tcam{display:inline-flex;vertical-align:-2px;color:var(--muted)}
+.phprev.phsmall{min-height:0;background:none;justify-content:flex-start}
+.phzoom{display:flex;align-items:center;gap:10px;border:0;background:none;padding:0;font:inherit;color:var(--navy-btn);font-weight:700}
+.phzoom img,.phzoom video{width:96px!important;height:96px!important;max-height:none!important;object-fit:cover!important;border-radius:10px;border:1px solid var(--line)}
+.rtimg{max-width:96px;max-height:72px;object-fit:cover}
+.rtimg.rtsm{display:inline-block;width:56px;height:42px;margin:0 0 0 8px;vertical-align:middle;float:right}
+@media print{.rtimg{max-width:90px!important;max-height:68px!important}.rtimg.rtsm{width:52px!important;height:40px!important}}
+.ttop{margin:0 0 12px}
