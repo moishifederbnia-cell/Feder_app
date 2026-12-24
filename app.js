@@ -2840,7 +2840,7 @@ document.addEventListener('click',function(ev){
   if(a==='recvcopy'){recvCopy();return;}
   if(a==='recvshare'){recvShare();return;}
   if(a==='recvunshare'){recvUnshare();return;}
-  if(a==='recvpdf'){ensurePhotos().then(function(){render();setTimeout(function(){var ot=document.title,o=byId('orders',UI.recvOrder);document.title='קבלת סחורה - '+(o?o.item:'');window.print();setTimeout(function(){document.title=ot;},1500);},400);});return;}
+  if(a==='recvpdf'){recvPdf(el);return;}
   if(a==='recvsave'){recvSave();return;}
   if(a==='recvaddroom'){recvAddRoom();return;}
   if(a==='recvaddline'){recvAddLine(el.getAttribute('data-v'));return;}
@@ -3510,7 +3510,7 @@ function vRecv(){
   h+='<div class="rcvfoot noprint"><button class="btn btn-accent" data-act="recvshare">'+ico('send',20)+'שליחת קישור בוואטסאפ (צפייה בלבד)</button>'+
     (o.share_token?'<div class="muted rcvshr">יש קישור פעיל. מי שיש לו אותו רואה את הרשימה, בלי לשנות. <button class="link" data-act="recvunshare">ביטול הקישור</button></div>':'')+
     '<button class="btn btn-navy" data-act="recvcopy">'+ico('chat',20)+'העתק רשימת חוסרים (לוואטסאפ)</button>'+
-    '<button class="btn btn-line" data-act="recvpdf">'+ico('report',20)+'הרשימה המלאה כ-PDF</button>'+
+    '<button class="btn btn-line" data-act="recvpdf">'+ico('report',20)+'דוח קבלת סחורה (PDF)</button>'+
     '<div class="rcvmore"><button class="link" data-act="recvaddroom">+ חדר</button><span class="rcvfile"><button class="link" data-act="recvreimp">החלפת המסמך וקריאה מחדש</button></span></div></div>';
   h+=recvPrintHtml(o,p,sup,L,rooms,s);
   return h+'</main>';
@@ -3609,7 +3609,8 @@ async function recvImport(file){
     var ss=await sb.auth.getSession(),tok=ss&&ss.data&&ss.data.session&&ss.data.session.access_token;
     var res=await fetch(DELIV_URL,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok},body:JSON.stringify({path:pth})});
     var j=await res.json().catch(function(){return {};});
-    if(!j.ok||!j.rooms||!j.rooms.length){say(j.error==='no_ai'?'קריאת מסמכים לא מופעלת בשרת.':'לא הצלחתי לקרוא שורות מהמסמך. נסה PDF ברור יותר, או הוסף ידנית.');return;}
+    if(!j.ok||!j.rooms||!j.rooms.length){var code=!res.ok?('HTTP '+res.status):(j.error||'no_lines'),det=String(j.detail||'').slice(0,160);
+      say(j.error==='no_ai'?'קריאת מסמכים לא מופעלת בשרת (חסר מפתח).':j.ok?'לא נמצאו שורות במסמך. נסה PDF ברור יותר, או הוסף ידנית.':'לא הצלחתי לקרוא את המסמך. קוד: '+code+(det?' · '+det:'')+'. שלח צילום מסך של ההודעה הזאת.');return;}
     RCV.pending={path:pth,data:j};recvPreview();say('');
   }catch(err){say('ההעלאה נכשלה: '+(err&&err.message||'')+'. נסה שוב.');}
 }
@@ -3642,6 +3643,86 @@ async function recvAddLine(room){
   var o=byId('orders',UI.recvOrder);if(!o)return;var it=(prompt('מה אמור להגיע?')||'').trim();if(!it)return;var q=(prompt('כמות (לא חובה):')||'').trim();
   var x=await sb.from('order_lines').insert({order_id:o.id,project_id:o.projectId,room:room,item:it,qty:q||null,sort:oLines(o.id).length});
   if(x.error){toast('לא נשמר.');return;}await loadTable('order_lines');
+}
+/* v74: goods receipt as a real PDF file (each A4 page drawn on a canvas, so Hebrew always comes out right) */
+function rpLoadImg(u){return new Promise(function(res){if(!u||u===BLANK){res(null);return;}var i=new Image();i.crossOrigin='anonymous';var t=setTimeout(function(){res(null);},20000);
+  i.onload=function(){clearTimeout(t);try{var c=document.createElement('canvas');c.width=c.height=1;c.getContext('2d').drawImage(i,0,0,1,1);c.getContext('2d').getImageData(0,0,1,1);res(i);}catch(e){res(null);}};i.onerror=function(){clearTimeout(t);res(null);};i.src=u;});}
+function rpPages(o,p,sup,L,rooms,pics,logo){
+  var W=1240,H=1754,M=64,out=[],c,x,y,NAVY='#384E69',ORANGE='#F7941D',INK='#1F2A38',DIM='#5d6878',YES='#1f5fc8',NO='#c4261d';
+  var F='Rubik,"Segoe UI",Arial,sans-serif';
+  var css=function(s,w){x.font=(w||400)+' '+s+'px '+F;};
+  var T=function(s,X,Y,col,al){x.fillStyle=col||INK;x.textAlign=al||'right';x.fillText(s,X,Y);};
+  var wrap=function(s,w){var l=[],a='';String(s||'').split(' ').forEach(function(k){var n=a?a+' '+k:k;if(a&&x.measureText(n).width>w){l.push(a);a=k;}else a=n;});l.push(a);return l;};
+  var page=function(first){c=document.createElement('canvas');c.width=W;c.height=H;x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);x.direction='rtl';x.textBaseline='alphabetic';out.push(c);
+    if(first){x.fillStyle=NAVY;x.fillRect(0,0,W,250);x.fillStyle=ORANGE;x.fillRect(0,250,W,8);
+      if(logo){var lh=120,lw=logo.naturalWidth/logo.naturalHeight*lh;x.drawImage(logo,M,64,lw,lh);}
+      css(22,500);T('פדר בניה · לבנות בראש שקט',W-M,78,'#e6ebf2');css(48,800);T('קבלת סחורה',W-M,138,'#fff');
+      css(28,600);T(o.item||'',W-M,186,'#fff');css(21);T([p&&p.name,sup&&sup.name,o.ref].filter(Boolean).join(' · '),W-M,226,'#d6dde8');y=300;}
+    else{x.fillStyle=NAVY;x.fillRect(0,0,W,70);css(22,700);T('קבלת סחורה · '+(o.item||''),W-M,46,'#fff');css(18);T(p?p.name:'',M,46,'#d6dde8','left');y=110;}};
+  var head=function(g,more){x.fillStyle='#EFEAE2';x.fillRect(M,y,W-2*M,48);x.fillStyle=ORANGE;x.fillRect(W-M-6,y,6,48);css(25,800);T(g+(more?' (המשך)':''),W-M-20,y+33);
+    css(17,700);T('כמות',430,y+31,DIM,'center');T('הגיע',270,y+31,DIM,'center');T('לא הגיע',150,y+31,DIM,'center');y+=48;};
+  var tick=function(X,Y,on,no){x.lineWidth=2;x.strokeStyle='#8b94a3';x.strokeRect(X-14,Y-14,28,28);if(!on)return;x.fillStyle=no?NO:YES;x.fillRect(X-15,Y-15,30,30);x.strokeStyle='#fff';x.lineWidth=4;x.beginPath();
+    if(no){x.moveTo(X-7,Y-7);x.lineTo(X+7,Y+7);x.moveTo(X+7,Y-7);x.lineTo(X-7,Y+7);}else{x.moveTo(X-8,Y);x.lineTo(X-2,Y+7);x.lineTo(X+8,Y-7);}x.stroke();};
+  page(true);
+  var n=function(v){return L.filter(function(l){return (l.status||'')===v;}).length;},yN=n('yes'),nN=n('no'),uN=n(''),tot=L.length;
+  // summary boxes
+  css(20);T('תאריך הדוח: '+new Date().toLocaleDateString('he-IL')+' · שעה '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}),W-M,y,DIM);y+=24;
+  var bw=(W-2*M-36)/4,bx=W-M,stats=[['סה״כ שורות',tot,INK],['הגיעו',yN,YES],['לא הגיעו',nN,NO],['לא נבדקו',uN,DIM]];
+  stats.forEach(function(sv){x.fillStyle='#F6F3EE';x.fillRect(bx-bw,y,bw,96);css(44,800);T(String(sv[1]),bx-bw/2,y+56,sv[2],'center');css(19,600);T(sv[0],bx-bw/2,y+84,DIM,'center');bx-=bw+12;});
+  y+=96+18;
+  var pw=W-2*M;x.fillStyle='#e7e2d9';x.fillRect(M,y,pw,14);if(tot){x.fillStyle=YES;x.fillRect(W-M-pw*yN/tot,y,pw*yN/tot,14);x.fillStyle=NO;x.fillRect(W-M-pw*(yN+nN)/tot,y,pw*nN/tot,14);}y+=44;
+  if(nN){css(24,800);T('חסרים ('+nN+')',W-M,y,NO);y+=12;css(20);L.filter(function(l){return l.status==='no';}).forEach(function(l){var t='• '+l.item+(l.qty?' · '+l.qty:'')+' · '+l.room+(l.note?' · '+l.note:'');wrap(t,W-2*M).forEach(function(k){y+=28;if(y>H-120){page();}T(k,W-M,y);});});y+=40;}
+  rooms.forEach(function(g){var a=L.filter(function(l){return l.room===g;});
+    if(y+140>H-90)page();head(g);
+    a.forEach(function(l){var m=l.status||'',mine=pics.filter(function(z){return z.id===l.id&&z.img;});
+      css(21,600);var ls=wrap(l.item,640);css(17);
+      var sub=[];if(l.room_note&&l.room_note!==g)sub.push(l.room_note);var nt=l.note?wrap('הערה: '+l.note,640):[];
+      var h=ls.length*28+sub.length*23+nt.length*23+18;
+      if(y+h+(mine.length?190:0)>H-90){page();head(g,1);}
+      if(m==='no'){x.fillStyle='#FDF1EE';x.fillRect(M,y,W-2*M,h+(mine.length?180:0));}
+      var Y=y+30;css(21,600);ls.forEach(function(k){T(k,W-M-20,Y);Y+=28;});
+      css(17);sub.forEach(function(k){T(k,W-M-20,Y-4,DIM);Y+=23;});nt.forEach(function(k){T(k,W-M-20,Y-4,NO);Y+=23;});
+      css(21,700);T(l.qty||'',430,y+h/2+8,INK,'center');tick(270,y+h/2,m==='yes');tick(150,y+h/2,m==='no',1);
+      y+=h;
+      if(mine.length){var X=W-M-20;mine.slice(0,4).forEach(function(z){var im=z.img,k=Math.min(240/im.naturalWidth,170/im.naturalHeight),w=im.naturalWidth*k,ih=im.naturalHeight*k;x.drawImage(im,X-w,y,w,ih);X-=w+12;});y+=182;}
+      x.fillStyle='#e4ded3';x.fillRect(M,y,W-2*M,1);});
+    y+=26;});
+  // signature
+  if(y+150>H-90)page();y+=40;css(20,600);T('נבדק על ידי: ____________________',W-M,y);T('חתימה: ____________________',W/2-20,y);y+=40;css(17);T('הדוח הופק מאפליקציית פדר בניה',W-M,y,DIM);
+  out.forEach(function(k,i){x=k.getContext('2d');css(16);x.fillStyle=DIM;x.textAlign='center';x.fillText('עמוד '+(i+1)+' מתוך '+out.length,W/2,H-36);x.textAlign='right';x.fillText('פדר בניה',W-M,H-36);});
+  return out;
+}
+function rpMakePdf(cs){
+  var parts=[],off=[],len=0,enc=new TextEncoder();
+  var add=function(d){var b=typeof d==='string'?enc.encode(d):d;parts.push(b);len+=b.length;};
+  var obj=function(i,s){off[i]=len;add(i+' 0 obj\n'+s+'\nendobj\n');};
+  add('%PDF-1.4\n');obj(1,'<</Type/Catalog/Pages 2 0 R>>');
+  obj(2,'<</Type/Pages/Count '+cs.length+'/Kids['+cs.map(function(_,i){return (3+i*3)+' 0 R';}).join(' ')+']>>');
+  cs.forEach(function(c,i){var n=3+i*3,b64=c.toDataURL('image/jpeg',.86).split(',')[1],bin=atob(b64),j=new Uint8Array(bin.length);for(var k=0;k<bin.length;k++)j[k]=bin.charCodeAt(k);var s='q 595 0 0 842 0 0 cm /I Do Q';
+    obj(n,'<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</XObject<</I '+(n+1)+' 0 R>>>>/Contents '+(n+2)+' 0 R>>');
+    off[n+1]=len;add((n+1)+' 0 obj\n<</Type/XObject/Subtype/Image/Width '+c.width+'/Height '+c.height+'/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length '+j.length+'>>\nstream\n');add(j);add('\nendstream\nendobj\n');
+    obj(n+2,'<</Length '+s.length+'>>\nstream\n'+s+'\nendstream');});
+  var at=len,N=off.length;add('xref\n0 '+N+'\n0000000000 65535 f \n'+off.slice(1).map(function(o){return String(o).padStart(10,'0')+' 00000 n \n';}).join('')+'trailer\n<</Size '+N+'/Root 1 0 R>>\nstartxref\n'+at+'\n%%EOF');
+  return new Blob(parts,{type:'application/pdf'});
+}
+async function recvPdf(btn){
+  var o=byId('orders',UI.recvOrder);if(!o)return;var p=byId('projects',o.projectId),sup=byId('suppliers',o.supplierId),L=oLines(o.id),rooms=oRooms(o.id);
+  var bt=btn&&btn.innerHTML;if(btn){btn.disabled=true;btn.textContent='מכין את הדוח…';}
+  try{
+    await ensurePhotos();
+    var jobs=[];L.forEach(function(l){tPhotos(l).filter(function(ph){return !isVid(ph)&&!isPdf(ph);}).slice(0,4).forEach(function(ph){jobs.push({id:l.id,u:purl(ph)});});});
+    var pics=await Promise.all(jobs.map(function(j){return rpLoadImg(j.u).then(function(im){return {id:j.id,img:im};});}));
+    var logo=await rpLoadImg('icons/logo-greige.svg');
+    var lost=pics.filter(function(z){return !z.img;}).length;
+    var blob=rpMakePdf(rpPages(o,p,sup,L,rooms,pics,logo));
+    var name='קבלת סחורה - '+String(o.item||'הזמנה').replace(/[\\\/:*?"<>|]/g,' ').slice(0,60)+' - '+todayStr()+'.pdf';
+    var file=null;try{file=new File([blob],name,{type:'application/pdf'});}catch(e){}
+    var shared=false;
+    if(file&&navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:name});shared=true;}catch(e){if(e&&e.name==='AbortError')shared=true;}}
+    if(!shared){var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},4000);}
+    toast(lost?'הדוח מוכן, בלי '+lost+' תמונות שלא נטענו':'הדוח מוכן ✓');
+  }catch(e){toast('הדוח לא נוצר. נסה שוב.');}
+  if(btn){btn.disabled=false;btn.innerHTML=bt;}
 }
 render();
 if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}
