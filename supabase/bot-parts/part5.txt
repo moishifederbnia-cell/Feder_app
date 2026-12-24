@@ -185,7 +185,11 @@ async function route(c: Ctx, text: string, media: { id: string; video: boolean }
       if (p) return YES.test(t) ? await execPending(p, c) : "בוטל.";
       if (YES.test(t)) return "אין פעולה שממתינה לאישור.";
     } else {
-      try { await db.from("bot_pending").delete().eq("phone", c.from); } catch (_e) { /* ignore */ }
+      try {
+        const keep = SHORT_UNCLEAR(t) && !media ? await peekPending(c.from) : null;
+        if (keep) return "לא הבנתי \"" + t.trim() + "\". הפעולה עדיין מחכה לאישור: לשמירה כתוב *כן*, לביטול כתוב *בטל*.";
+        await db.from("bot_pending").delete().eq("phone", c.from);
+      } catch (_e) { /* ignore */ }
     }
   }
   let m: { buf: Uint8Array; mime: string } | null = null;
