@@ -32,3 +32,6 @@ end $$;
 drop trigger if exists trg_order_lines_touch on order_lines;
 create trigger trg_order_lines_touch before update on order_lines for each row execute function order_lines_touch();
 revoke execute on function order_lines_touch() from public, anon, authenticated;
+-- קישור צפייה בלבד למי שאין לו אפליקציה (ספק, מוביל). הטוקן נוצר רק כשלוחצים "שיתוף", ואפשר לבטל.
+alter table orders add column if not exists share_token uuid;
+create unique index if not exists orders_share_token on orders(share_token) where share_token is not null;

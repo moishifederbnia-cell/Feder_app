@@ -2838,6 +2838,8 @@ document.addEventListener('click',function(ev){
   if(a==='recvbulk'){recvBulk();return;}
   if(a==='recvundo'){recvUndo();return;}
   if(a==='recvcopy'){recvCopy();return;}
+  if(a==='recvshare'){recvShare();return;}
+  if(a==='recvunshare'){recvUnshare();return;}
   if(a==='recvpdf'){ensurePhotos().then(function(){render();setTimeout(function(){var ot=document.title,o=byId('orders',UI.recvOrder);document.title='קבלת סחורה - '+(o?o.item:'');window.print();setTimeout(function(){document.title=ot;},1500);},400);});return;}
   if(a==='recvsave'){recvSave();return;}
   if(a==='recvaddroom'){recvAddRoom();return;}
@@ -3505,7 +3507,9 @@ function vRecv(){
         (room===r?'<button class="link" data-act="recvaddline" data-v="'+esc(r)+'">+ שורה בחדר הזה</button>':'')+'</section>';});
     if(!any)h+='<p class="muted noprint">אין שורות להצגה.</p>';
   }
-  h+='<div class="rcvfoot noprint"><button class="btn btn-navy" data-act="recvcopy">'+ico('chat',20)+'העתק רשימת חוסרים (לוואטסאפ)</button>'+
+  h+='<div class="rcvfoot noprint"><button class="btn btn-accent" data-act="recvshare">'+ico('send',20)+'שליחת קישור בוואטסאפ (צפייה בלבד)</button>'+
+    (o.share_token?'<div class="muted rcvshr">יש קישור פעיל. מי שיש לו אותו רואה את הרשימה, בלי לשנות. <button class="link" data-act="recvunshare">ביטול הקישור</button></div>':'')+
+    '<button class="btn btn-navy" data-act="recvcopy">'+ico('chat',20)+'העתק רשימת חוסרים (לוואטסאפ)</button>'+
     '<button class="btn btn-line" data-act="recvpdf">'+ico('report',20)+'הרשימה המלאה כ-PDF</button>'+
     '<div class="rcvmore"><button class="link" data-act="recvaddroom">+ חדר</button><span class="rcvfile"><button class="link" data-act="recvreimp">החלפת המסמך וקריאה מחדש</button></span></div></div>';
   h+=recvPrintHtml(o,p,sup,L,rooms,s);
@@ -3565,6 +3569,24 @@ async function recvPhotos(id,files){
     catch(e){toast('תמונה '+(i+1)+' לא עלתה. בדוק חיבור ונסה שוב.');}
   }
   if(await recvSet(id,{photos:list}))toast('התמונות נשמרו ✓');render();
+}
+function recvShareUrl(tk){return location.origin+location.pathname.replace(/[^\/]*$/,'')+'recv.html?t='+tk;}
+async function recvShare(){
+  var o=byId('orders',UI.recvOrder);if(!o)return;var tk=o.share_token;
+  var w=window.open('about:blank','_blank');
+  if(!tk){tk=(crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(c){var r=crypto.getRandomValues(new Uint8Array(1))[0]%16;return (c==='x'?r:(r&3|8)).toString(16);}));
+    var r=await sb.from('orders').update({share_token:tk}).eq('id',o.id).select('id');
+    if(r.error||!r.data||!r.data.length){if(w)w.close();toast('לא הצלחתי ליצור קישור. נסה שוב.');return;}
+    o.share_token=tk;loadTable('orders');}
+  var p=byId('projects',o.projectId),s=oSum(o.id);
+  var msg='קבלת סחורה: '+o.item+(p?' · '+p.name:'')+'\n'+s.y+' מתוך '+s.n+' הגיעו'+(s.no?', '+s.no+' לא הגיעו':'')+'\nהרשימה המלאה (צפייה בלבד):\n'+recvShareUrl(tk);
+  var u='https://wa.me/?text='+encodeURIComponent(msg);
+  if(w)w.location.href=u;else location.href=u;
+}
+async function recvUnshare(){
+  var o=byId('orders',UI.recvOrder);if(!o||!confirm('לבטל את הקישור? מי שקיבל אותו לא יוכל לראות יותר.'))return;
+  var r=await sb.from('orders').update({share_token:null}).eq('id',o.id);if(r.error){toast('לא בוטל. נסה שוב.');return;}
+  o.share_token=null;await loadTable('orders');toast('הקישור בוטל ✓');
 }
 function recvCopy(){
   var o=byId('orders',UI.recvOrder),L=oLines(o.id),sup=byId('suppliers',o.supplierId),p=byId('projects',o.projectId);

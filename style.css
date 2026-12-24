@@ -870,3 +870,4 @@ html,body{overflow-x:clip}
 .rpv summary{cursor:pointer;font-size:16px;padding:4px 0}.rpv ul{margin:8px 0 0;padding-inline-start:18px}.rpv li{margin:3px 0;font-size:14px}
 .recvrep{display:none}
 @media print{.recvrep{display:block}.recv .card.noprint{display:none!important}}
+.rcvshr{font-size:14px;text-align:center}

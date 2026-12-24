@@ -47,6 +47,29 @@ const TOOL = {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
+    const raw = await req.text();
+    const b = JSON.parse(raw || "{}");
+    // view-only link for people without the app: everything comes from the order's share token, nothing else
+    if (b.share) {
+      const t = String(b.share);
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t)) return json({ ok: false }, 404);
+      const { data: o } = await db.from("orders").select("id,item,ref,status,project_id,supplier_id").eq("share_token", t).maybeSingle();
+      if (!o) return json({ ok: false }, 404);
+      const [{ data: p }, { data: s }, { data: L }] = await Promise.all([
+        db.from("projects").select("name").eq("id", o.project_id).maybeSingle(),
+        o.supplier_id ? db.from("suppliers").select("name").eq("id", o.supplier_id).maybeSingle() : Promise.resolve({ data: null }),
+        db.from("order_lines").select("id,room,item,qty,room_note,status,note,photos,sort,line_no").eq("order_id", o.id).order("sort"),
+      ]);
+      const paths = (L || []).flatMap((l: any) => (Array.isArray(l.photos) ? l.photos : [])).filter((x: any) => typeof x === "string").slice(0, 300);
+      const urls: Record<string, string> = {};
+      if (paths.length) {
+        const { data: su } = await db.storage.from("photos").createSignedUrls(paths, 3600);
+        (su || []).forEach((x: any) => { if (x.signedUrl && x.path) urls[x.path] = x.signedUrl; });
+      }
+      return json({ ok: true, item: o.item, ref: o.ref || "", project: p?.name || "", supplier: (s as any)?.name || "",
+        lines: (L || []).map((l: any) => ({ room: l.room, item: l.item, qty: l.qty || "", note: l.room_note || "", status: l.status || "", remark: l.note || "",
+          photos: (Array.isArray(l.photos) ? l.photos : []).map((x: string) => urls[x]).filter(Boolean) })) });
+    }
     const tok = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
     const { data: u } = await db.auth.getUser(tok);
     if (!u?.user) return json({ ok: false, error: "auth" }, 401);
@@ -54,7 +77,6 @@ Deno.serve(async (req) => {
     if (!prof || !["admin", "team", "ceo"].includes(prof.role)) return json({ ok: false, error: "role" }, 403);
     if (!AI_KEY) return json({ ok: false, error: "no_ai" });
 
-    const b = await req.json();
     const path = String(b.path || "");
     if (!/^[\w-]+\/[\w.-]+$/.test(path)) return json({ ok: false, error: "path" }, 400);
     const { data: file, error } = await db.storage.from("photos").download(path);
