@@ -3478,7 +3478,7 @@ function vRecv(){
     h+='<div class="card noprint"><b style="font-size:18px">מה אמור להגיע?</b><p class="muted" style="margin:6px 0 12px">מעלים את הצעת המחיר, ההזמנה או תעודת המשלוח (PDF או צילום). המערכת קוראת את השורות ומחלקת אותן לחדרים.</p>'+
       '<div class="grid2"><span class="btn btn-accent filebtn">'+ico('plan',22)+'העלאת PDF<input type="file" accept="application/pdf,image/*" class="recvin" aria-label="העלאת הצעת מחיר או הזמנה"></span>'+
       '<span class="btn btn-navy filebtn">'+ico('camera',22)+'צילום מסמך<input type="file" accept="image/*" capture="environment" class="recvin" aria-label="צילום מסמך"></span></div>'+
-      '<p class="ferr" id="rcverr" role="alert"></p><button class="link" style="margin-top:8px" data-act="recvaddroom">או להוסיף חדרים ושורות ידנית</button></div>';
+      '<p class="'+(RCV.busy?'rcvbusy':'ferr')+'" id="rcverr" role="status">'+(RCV.busy?'<span class="spin" aria-hidden="true"></span>':'')+esc(RCV.msg||'')+'</p><button class="link" style="margin-top:8px" data-act="recvaddroom">או להוסיף חדרים ושורות ידנית</button></div>';
     return h+'</main>';
   }
   var pct=function(v){return s.n?Math.round(v/s.n*100):0;};
@@ -3598,20 +3598,23 @@ function recvCopy(){
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(function(){toast('הועתק. אפשר להדביק בוואטסאפ ✓');},function(){prompt('העתק מכאן:',t);});else prompt('העתק מכאן:',t);
 }
 async function recvImport(file){
-  var e=$('#rcverr');var say=function(m){if(e)e.textContent=m;else toast(m);};
+  var say=function(m,busy){RCV.msg=m;RCV.busy=!!busy;var e=$('#rcverr');if(e){e.className=busy?'rcvbusy':'ferr';e.innerHTML=(busy?'<span class="spin" aria-hidden="true"></span>':'')+esc(m);}if(!busy&&m)toast(m);};
   if(!file)return;if(file.size>20*1024*1024){say('הקובץ גדול מדי (מעל 20MB).');return;}
   var isPdfF=/pdf/i.test(file.type)||/\.pdf$/i.test(file.name||'');
-  say('מעלה את המסמך…');
+  if(RCV.busy)return;say('מעלה את המסמך…',true);
   try{
     var blob=isPdfF?file:await shrink(file),pth=AUTH.uid+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+(isPdfF?'.pdf':'.jpg');
     var u=await sb.storage.from('photos').upload(pth,blob,{contentType:isPdfF?'application/pdf':'image/jpeg'});if(u.error)throw u.error;
-    say('קורא את השורות ומחלק לחדרים… (עד דקה)');
+    say('קורא את השורות ומחלק לחדרים… זה לוקח עד דקה, לא לסגור את המסך',true);
     var ss=await sb.auth.getSession(),tok=ss&&ss.data&&ss.data.session&&ss.data.session.access_token;
-    var res=await fetch(DELIV_URL,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok},body:JSON.stringify({path:pth})});
+    var ac=new AbortController(),tmo=setTimeout(function(){ac.abort();},150000),res;
+    try{res=await fetch(DELIV_URL,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok},body:JSON.stringify({path:pth}),signal:ac.signal});}
+    catch(fe){clearTimeout(tmo);say(fe&&fe.name==='AbortError'?'הקריאה לקחה יותר מדי זמן. נסה מסמך קטן יותר, או חלק אותו לשניים.':'אין חיבור לשרת הקריאה ('+(fe&&fe.message||'')+'). נסה שוב.');return;}
+    clearTimeout(tmo);
     var j=await res.json().catch(function(){return {};});
     if(!j.ok||!j.rooms||!j.rooms.length){var code=!res.ok?('HTTP '+res.status):(j.error||'no_lines'),det=String(j.detail||'').slice(0,160);
       say(j.error==='no_ai'?'קריאת מסמכים לא מופעלת בשרת (חסר מפתח).':j.ok?'לא נמצאו שורות במסמך. נסה PDF ברור יותר, או הוסף ידנית.':'לא הצלחתי לקרוא את המסמך. קוד: '+code+(det?' · '+det:'')+'. שלח צילום מסך של ההודעה הזאת.');return;}
-    RCV.pending={path:pth,data:j};recvPreview();say('');
+    RCV.pending={path:pth,data:j};say('');recvPreview();
   }catch(err){say('ההעלאה נכשלה: '+(err&&err.message||'')+'. נסה שוב.');}
 }
 function recvPreview(){
