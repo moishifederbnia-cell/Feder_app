@@ -2880,16 +2880,16 @@ document.addEventListener('click',function(ev){
   else if(a==='addcontact'){var cc=$('#contacts');if(cc){cc.insertAdjacentHTML('beforeend',crowHtml());var ins=cc.querySelectorAll('.c_n');ins[ins.length-1].focus();}}
   else if(a==='rmcontact'){var rw=el.closest('.crow');if(rw)rw.remove();}
   else if(a==='openplan'){var pl=byId('plans',id);if(pl&&pl.file_path)openStored(pl.file_path);}
-  else if(a==='taskrep'){UI.reportProject=id||'';UI.reportType='open';UI.view='report';window.scrollTo(0,0);render();}
-  else if(a==='reportall'){UI.reportProject='';UI.view='report';window.scrollTo(0,0);render();}
+  else if(a==='taskrep'){UI.reportProject=id||'';UI.reportType='open';UI.view='report';window.scrollTo(0,0);render();reportPrefetch();}
+  else if(a==='reportall'){UI.reportProject='';UI.view='report';window.scrollTo(0,0);render();reportPrefetch();}
   else if(a==='schprint'){UI.reportProject=UI.projectId;UI.reportType='sched';UI.view='report';window.scrollTo(0,0);render();}
-  else if(a==='report'){UI.reportProject=UI.projectId;UI.view='report';window.scrollTo(0,0);render();}
+  else if(a==='report'){UI.reportProject=UI.projectId;UI.view='report';window.scrollTo(0,0);render();reportPrefetch();}
   else if(a==='rtype'){UI.reportType=el.getAttribute('data-v');if(UI.reportType!=='open')UI.repLang='he';render();}
   else if(a==='replang'){UI.repLang=el.getAttribute('data-v');if(UI.repLang==='ar'&&UI.reportType!=='open'){UI.reportType='open';toast('בערבית: דוח משימות פתוחות');}render();}
   else if(a==='repgroup'){UI.repGroup=el.getAttribute('data-v');render();}
   else if(a==='repcsv'){repOpenCsv(UI.reportProject?byId('projects',UI.reportProject):null);}
   else if(a==='reptr'){repOpenTranslate(UI.reportProject?byId('projects',UI.reportProject):null);}
-  else if(a==='print'){var ot=document.title,pp=UI.reportProject?byId('projects',UI.reportProject):null;document.title='פדר בניה - '+((UI.reportType==='open')?(UI.repLang==='ar'?'مهام مفتوحة':'משימות פתוחות'):(UI.reportType==='fin')?'דוח הוצאות':(UI.reportType==='sched')?'לוח זמנים':'דוח מצב')+' - '+(pp?pp.name:'כל הפרויקטים');window.print();setTimeout(function(){document.title=ot;},1500);}
+  else if(a==='print'){reportPrint(el);}
   else if(a==='renamefield'){
     var oldf=UI.supField,nv=prompt('שם חדש לתחום "'+oldf+'":',oldf);
     if(nv&&nv.trim()&&nv.trim()!==oldf){nv=nv.trim();sb.from('suppliers').update({field:nv}).eq('field',oldf).then(function(){UI.supField=nv;loadTable('suppliers');});}
@@ -3117,11 +3117,35 @@ async function loadTable(t){
 }
 
 async function loadAll(){await Promise.all(TABLES.map(loadTable));}
+/* print only after every photo of the report has a fresh link and has finished loading */
+var PH_AT=0;
+function repImgsReady(){var imgs=[].slice.call(document.querySelectorAll('.rep img'));return imgs.every(function(im){return im.complete&&im.naturalWidth&&im.getAttribute('src')!==BLANK;});}
+function repNeedPhotos(){return S.expenses.concat(S.docs,S.supplier_docs,S.tasks).some(function(x){return tPhotos(x).some(function(ph){return !PHOTO[ph];});})||(PH_AT&&Date.now()-PH_AT>5*3600000);}
+function doReportPrint(){
+  var ot=document.title,pp=UI.reportProject?byId('projects',UI.reportProject):null;document.title='פדר בניה - '+((UI.reportType==='open')?(UI.repLang==='ar'?'مهام مفتوحة':'משימות פתוחות'):(UI.reportType==='fin')?'דוח הוצאות':(UI.reportType==='sched')?'לוח זמנים':'דוח מצב')+' - '+(pp?pp.name:'כל הפרויקטים');window.print();setTimeout(function(){document.title=ot;},1500);
+}
+async function reportPrint(btn){
+  // everything already loaded: print right away (phones only allow printing straight from a tap)
+  if(!repNeedPhotos()&&repImgsReady()){doReportPrint();return;}
+  var bt=btn&&btn.innerHTML;if(btn){btn.disabled=true;btn.textContent='מכין תמונות…';}
+  try{
+    if(PH_AT&&Date.now()-PH_AT>5*3600000){Object.keys(PHOTO).forEach(function(k){delete PHOTO[k];});}
+    await ensurePhotos();render();
+    var imgs=[].slice.call(document.querySelectorAll('.rep img'));
+    await Promise.all(imgs.map(function(im){return (im.complete&&im.naturalWidth)?1:new Promise(function(res){im.addEventListener('load',res,{once:true});im.addEventListener('error',res,{once:true});setTimeout(res,10000);});}));
+    var bad=imgs.filter(function(im){return !im.naturalWidth;}).length;
+    if(bad)toast(bad+' תמונות לא נטענו. בדוק חיבור לאינטרנט ונסה שוב.');
+  }catch(e){}
+  var b2=document.querySelector('[data-act="print"]');if(b2){b2.disabled=false;b2.innerHTML='התמונות מוכנות ✓ לחץ שוב לשמירה כ-PDF';b2.classList.add('ready');}
+}
+/* when the report opens, get the photos ready in the background */
+function reportPrefetch(){if(repNeedPhotos()){if(PH_AT&&Date.now()-PH_AT>5*3600000){Object.keys(PHOTO).forEach(function(k){delete PHOTO[k];});}ensurePhotos();}}
 async function ensurePhotos(){
   var need=[];S.expenses.concat(S.docs,S.supplier_docs,S.tasks).forEach(function(x){tPhotos(x).forEach(function(ph){if(!PHOTO[ph]&&need.indexOf(ph)<0)need.push(ph);});});
   if(!need.length)return;
-  var r=await sb.storage.from('photos').createSignedUrls(need,21600);
-  if(r.data){r.data.forEach(function(d){if(d.signedUrl&&d.path)PHOTO[d.path]=d.signedUrl;});render();}
+  for(var k=0;k<need.length;k+=100){var r=await sb.storage.from('photos').createSignedUrls(need.slice(k,k+100),21600);
+  if(r.data){if(!PH_AT||k===0&&!Object.keys(PHOTO).length)PH_AT=Date.now();r.data.forEach(function(d){if(d.signedUrl&&d.path)PHOTO[d.path]=d.signedUrl;});}}
+  render();
 }
 async function sendMsg(f){
   var inp=$('#msgin'),body=inp.value.trim(),pid=f.getAttribute('data-p');
