@@ -802,3 +802,9 @@ html,body{overflow-x:clip}
 .gedit{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
 .gedit .btn{min-height:46px;font-size:15px;padding:0 14px}
 :is(.band,.ceo-band,.shead) .btn-accent{background:var(--accent)!important;color:#1F2A38!important}
+/* v69 open tasks report */
+.seg button[aria-pressed="true"]{background:var(--navy-btn);color:#fff}
+.flab{display:block;font-weight:700;font-size:15px;margin-bottom:6px}
+.rt tr.rlate td{background:#FDF1E7}
+@media print{.rt tr.rlate td{background:#FDF1E7!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+.rep[lang="ar"]{font-family:inherit}

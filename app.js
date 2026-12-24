@@ -1055,6 +1055,51 @@ function repPerson(p){
   h+=areaSummary(base);
   return h;
 }
+/* v69: open tasks report – Hebrew or Arabic, grouped by area / person / project */
+var AREA_AR={'כללי':'عام','ריצוף':'بلاط','חשמל':'كهرباء','אינסטלציה':'سباكة','טיח':'قصارة','איטום':'عزل','צבע':'دهان','גבס':'جبس','בנייה':'بناء','הריסה':'هدم','נגרות':'نجارة','אלומיניום':'ألمنيوم','מיזוג':'تكييف','שלד':'هيكل','ניקיון':'تنظيف','פיתוח':'تطوير خارجي','מסגרות':'حدادة','שיש':'رخام','קרמיקה':'سيراميك','חלונות':'شبابيك','דלתות':'أبواب'};
+var ST_AR={'לביצוע':'للتنفيذ','בתהליך':'قيد التنفيذ','ממתין להחלטה':'بانتظار قرار'};
+function repOpenRows(p){
+  return S.tasks.filter(function(t){return t.status!=='הושלם'&&(!p||t.projectId===p.id);});
+}
+function repOpenTxt(t,ar){
+  var pr=byId('projects',t.projectId),names=tAsg(t).map(function(id){var m=byId('team_members',id);return m?(ar&&m.name_ar?m.name_ar:m.name):'';}).filter(Boolean);
+  var area=t.area||'כללי',td=todayStr(),late=t.due&&t.due<td;
+  return {title:(ar&&t.title_ar?t.title_ar:t.title)||'',proj:pr?(ar&&pr.name_ar?pr.name_ar:pr.name):'',who:names.join(', ')||(ar?'بدون مسؤول':'ללא אחראי'),
+    area:ar?(AREA_AR[area]||area):area,areaKey:area,due:t.due?String(t.due).slice(0,10).split('-').reverse().join('/'):'',late:late,st:ar?(ST_AR[t.status]||t.status||''):stl(t.status),miss:ar&&!t.title_ar};
+}
+function repOpen(p){
+  var ar=UI.repLang==='ar',g=UI.repGroup||'area',L=ar?{h:'تقرير المهام المفتوحة',t:'المهمة',p:'المشروع',w:'المسؤول',a:'المجال',d:'حتى تاريخ',s:'الحالة',n:'مهام',late:'متأخرة',none:'لا توجد مهام مفتوحة.',all:'كل المشاريع',date:'تاريخ التقرير',total:'المجموع'}
+    :{h:'דוח משימות פתוחות',t:'משימה',p:'פרויקט',w:'אחראי',a:'תחום',d:'עד תאריך',s:'מצב',n:'משימות',late:'באיחור',none:'אין משימות פתוחות.',all:'כל הפרויקטים',date:'תאריך הדוח',total:'סה״כ'};
+  var rows=repOpenRows(p).sort(function(a,b){return String(a.due||'9999').localeCompare(String(b.due||'9999'));}).map(function(t){return repOpenTxt(t,ar);});
+  var lateN=rows.filter(function(r){return r.late;}).length;
+  var h='<div class="rhead"><img class="rlogo" src="icons/logo-blue.svg" alt=""><div><div class="rbrand">'+(ar?'فدر للبناء':'פדר בניה · לבנות בראש שקט')+'</div><h1>'+esc(L.h)+'</h1></div></div>'+
+    '<div class="rmeta"><b>'+esc(p?(ar&&p.name_ar?p.name_ar:p.name):L.all)+'</b><br>'+esc(L.date)+': '+esc(new Date().toLocaleDateString(ar?'ar':'he-IL',{day:'numeric',month:'numeric',year:'numeric'}))+
+    '<br>'+esc(L.total)+': '+rows.length+' '+esc(L.n)+(lateN?' · '+lateN+' '+esc(L.late):'')+'</div>';
+  if(!rows.length)return h+'<p>'+esc(L.none)+'</p>';
+  var key=g==='person'?'who':g==='project'?'proj':'area',groups={},order=[];
+  rows.forEach(function(r){var ks=g==='person'?r.who.split(', '):[r[key]];ks.forEach(function(k){if(!groups[k]){groups[k]=[];order.push(k);}groups[k].push(r);});});
+  order.sort(function(a,b){return groups[b].length-groups[a].length;});
+  order.forEach(function(k){
+    var list=groups[k],ln=list.filter(function(r){return r.late;}).length;
+    h+='<h2>'+esc(k)+' · '+list.length+' '+esc(L.n)+(ln?' ('+ln+' '+esc(L.late)+')':'')+'</h2><table class="rt"><thead><tr><th>'+esc(L.t)+'</th>'+(p||g==='project'?'':'<th>'+esc(L.p)+'</th>')+(g==='person'?'':'<th>'+esc(L.w)+'</th>')+(g==='area'?'':'<th>'+esc(L.a)+'</th>')+'<th class="rd">'+esc(L.d)+'</th><th class="rd">'+esc(L.s)+'</th></tr></thead><tbody>'+
+      list.map(function(r){return '<tr'+(r.late?' class="rlate"':'')+'><td>'+esc(r.title)+'</td>'+(p||g==='project'?'':'<td>'+esc(r.proj)+'</td>')+(g==='person'?'':'<td>'+esc(r.who)+'</td>')+(g==='area'?'':'<td>'+esc(r.area)+'</td>')+'<td class="rd">'+esc(r.due)+(r.late?' ⚠':'')+'</td><td class="rd">'+esc(r.st)+'</td></tr>';}).join('')+'</tbody></table>';
+  });
+  return h;
+}
+function repOpenCsv(p){
+  var ar=UI.repLang==='ar',head=ar?['المهمة','المشروع','المسؤول','المجال','حتى تاريخ','الحالة','متأخرة']:['משימה','פרויקט','אחראי','תחום','עד תאריך','מצב','באיחור'];
+  var rows=repOpenRows(p).map(function(t){var r=repOpenTxt(t,ar);return [r.title,r.proj,r.who,r.area,r.due,r.st,r.late?(ar?'نعم':'כן'):''];});
+  var q=function(v){v=String(v==null?'':v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
+  var csv='\ufeff'+[head].concat(rows).map(function(r){return r.map(q).join(',');}).join('\r\n');
+  var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  a.download=(ar?'مهام مفتوحة':'משימות פתוחות')+' '+todayStr()+'.csv';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1000);
+}
+function repOpenTranslate(p){
+  var miss=repOpenRows(p).filter(function(t){return !t.title_ar;});
+  if(!miss.length){toast('הכול כבר מתורגם ✓');return;}
+  toast('מתרגם '+miss.length+' משימות…');var left=miss.length;
+  miss.forEach(function(t){botCall({action:'translate',table:'tasks',id:t.id}).catch(function(){}).then(function(){if(--left===0){loadTable('tasks');toast('התרגום הסתיים ✓');}});});
+}
 function noteKey(part){return 'feder_rn_'+(UI.reportProject||'all')+'_'+(UI.reportType||'field')+'_'+part;}
 function noteGet(part){return lsGet(noteKey(part))||'';}
 function metLate(tasks){
@@ -1127,14 +1172,18 @@ function vReport(){
   var type=UI.reportType||'field';
   var h=bandHtml('דוחות',p?p.name:'כל הפרויקטים',{back:p?'חזרה לפרויקט':'חזרה'});
   h+='<main class="wrap" style="'+PULL+'"><div class="card noprint"><div class="fld"><label for="rproj" class="sr">פרויקט</label><select id="rproj" data-sel="reportProject"><option value="">כל הפרויקטים</option>'+sortedProjects().map(function(q){return '<option value="'+esc(q.id)+'"'+(UI.reportProject===q.id?' selected':'')+'>'+esc(q.name)+'</option>';}).join('')+'</select></div><div class="filters" style="padding-top:0">'+
-    '<button class="fchip" data-act="rtype" data-v="field" aria-pressed="'+(type==='field')+'">מצב באתר</button><button class="fchip" data-act="rtype" data-v="tasks" aria-pressed="'+(type==='tasks')+'">משימות לפי אדם</button><button class="fchip" data-act="rtype" data-v="sched" aria-pressed="'+(type==='sched')+'">לוח זמנים</button><button class="fchip" data-act="rtype" data-v="fin" aria-pressed="'+(type==='fin')+'">דוח קבלות והוצאות</button></div>'+
+    '<button class="fchip" data-act="rtype" data-v="open" aria-pressed="'+(type==='open')+'">משימות פתוחות</button><button class="fchip" data-act="rtype" data-v="field" aria-pressed="'+(type==='field')+'">מצב באתר</button><button class="fchip" data-act="rtype" data-v="tasks" aria-pressed="'+(type==='tasks')+'">משימות לפי אדם</button><button class="fchip" data-act="rtype" data-v="sched" aria-pressed="'+(type==='sched')+'">לוח זמנים</button><button class="fchip" data-act="rtype" data-v="fin" aria-pressed="'+(type==='fin')+'">דוח קבלות והוצאות</button></div>'+
     (type==='tasks'?'<div class="fld"><label for="rper">אדם</label><select id="rper" data-sel="reportPerson"><option value="">כולם</option>'+S.team_members.map(function(m){return '<option value="'+esc(m.id)+'"'+(UI.reportPerson===m.id?' selected':'')+'>'+esc(m.name)+'</option>';}).join('')+'<option value="none"'+(UI.reportPerson==='none'?' selected':'')+'>ללא אחראי</option></select></div><label class="chk"><input type="checkbox" data-ro="1"'+(UI.repOpen!==false?' checked':'')+'> רק משימות פתוחות</label>':'')+
+    (type==='open'?'<div class="fld" style="margin-top:10px"><span class="flab">שפת הדוח</span><div class="seg" role="group" aria-label="שפת הדוח"><button type="button" data-act="replang" data-v="he" aria-pressed="'+(UI.repLang!=='ar')+'">עברית</button><button type="button" data-act="replang" data-v="ar" aria-pressed="'+(UI.repLang==='ar')+'">العربية</button></div></div>'+
+      '<div class="fld"><span class="flab">לסדר לפי</span><div class="seg" role="group" aria-label="לסדר לפי"><button type="button" data-act="repgroup" data-v="area" aria-pressed="'+((UI.repGroup||'area')==='area')+'">תחום</button><button type="button" data-act="repgroup" data-v="person" aria-pressed="'+(UI.repGroup==='person')+'">אחראי</button><button type="button" data-act="repgroup" data-v="project" aria-pressed="'+(UI.repGroup==='project')+'">פרויקט</button></div></div>'+
+      (UI.repLang==='ar'&&repOpenRows(p).some(function(t){return !t.title_ar;})?'<div class="muted" style="margin:4px 0">חלק מהמשימות עוד בלי תרגום לערבית ויופיעו בעברית. <button class="link" data-act="reptr">תרגם עכשיו</button></div>':'')+
+      '<button class="btn btn-line" style="width:100%;margin-top:4px" data-act="repcsv">'+ico('report',20)+'הורד לאקסל</button>':'')+
     ((type==='field'&&p)||type==='tasks'?'<label class="chk"><input type="checkbox" data-rp="1"'+(UI.repPhotos!==false?' checked':'')+'> לכלול תמונות מהשטח</label>':'')+
     '<div class="fld" style="margin-top:6px"><label for="rn_intro">הערות כלליות (בראש הדוח)</label><textarea id="rn_intro" data-rn="intro" placeholder="למשל: סיכום תקופה, עדכון ללקוח...">'+esc(noteGet('intro'))+'</textarea></div>'+
     '<div class="fld"><label for="rn_outro">סיכום והמלצות (בסוף הדוח)</label><textarea id="rn_outro" data-rn="outro" placeholder="הצעדים הבאים, הערות...">'+esc(noteGet('outro'))+'</textarea></div>'+
     '<button class="btn btn-accent" style="width:100%;margin-top:6px" data-act="print">שמור כ-PDF / שתף</button>'+
     '<div class="muted" style="margin-top:8px">בחלון שייפתח בחר <b>שמירה כ-PDF</b> (Save as PDF) ואז שמור או שתף ללקוח.</div></div>'+
-    '<div class="rep'+(type==='sched'?' sched':'')+'">'+noteWrap(type==='sched'?schedReport(p):type==='tasks'?repPerson(p):type==='fin'?(p?repFin(p):repAllFin()):(p?repField(p):repAllField()))+'</div></main>';
+    '<div class="rep'+(type==='sched'?' sched':'')+'"'+(type==='open'&&UI.repLang==='ar'?' lang="ar"':'')+'>'+noteWrap(type==='open'?repOpen(p):type==='sched'?schedReport(p):type==='tasks'?repPerson(p):type==='fin'?(p?repFin(p):repAllFin()):(p?repField(p):repAllField()))+'</div></main>';
   return h;
 }
 
@@ -2749,6 +2798,7 @@ async function ceoQuickSave(){
 document.addEventListener('click',function(ev){
   var el=ev.target.closest('[data-act]');if(!el)return;
   var a=el.getAttribute('data-act'),id=el.getAttribute('data-id');
+  if(UI.more&&a!=='more'&&el.closest&&el.closest('.msheet'))UI.more=false;
   if(a==='stmenu'){ev.preventDefault();ev.stopPropagation();stMenuOpen(el);return;}
   if(a==='stset'){stSet(el.getAttribute('data-e'),id,el.getAttribute('data-v'));return;}
   if(a==='stclose'){stMenuClose();return;}
@@ -2805,7 +2855,11 @@ document.addEventListener('click',function(ev){
   else if(a==='schprint'){UI.reportProject=UI.projectId;UI.reportType='sched';UI.view='report';window.scrollTo(0,0);render();}
   else if(a==='report'){UI.reportProject=UI.projectId;UI.view='report';window.scrollTo(0,0);render();}
   else if(a==='rtype'){UI.reportType=el.getAttribute('data-v');render();}
-  else if(a==='print'){var ot=document.title,pp=UI.reportProject?byId('projects',UI.reportProject):null;document.title='פדר בניה - '+((UI.reportType==='fin')?'דוח הוצאות':(UI.reportType==='sched')?'לוח זמנים':'דוח מצב')+' - '+(pp?pp.name:'כל הפרויקטים');window.print();setTimeout(function(){document.title=ot;},1500);}
+  else if(a==='replang'){UI.repLang=el.getAttribute('data-v');render();}
+  else if(a==='repgroup'){UI.repGroup=el.getAttribute('data-v');render();}
+  else if(a==='repcsv'){repOpenCsv(UI.reportProject?byId('projects',UI.reportProject):null);}
+  else if(a==='reptr'){repOpenTranslate(UI.reportProject?byId('projects',UI.reportProject):null);}
+  else if(a==='print'){var ot=document.title,pp=UI.reportProject?byId('projects',UI.reportProject):null;document.title='פדר בניה - '+((UI.reportType==='open')?(UI.repLang==='ar'?'مهام مفتوحة':'משימות פתוחות'):(UI.reportType==='fin')?'דוח הוצאות':(UI.reportType==='sched')?'לוח זמנים':'דוח מצב')+' - '+(pp?pp.name:'כל הפרויקטים');window.print();setTimeout(function(){document.title=ot;},1500);}
   else if(a==='renamefield'){
     var oldf=UI.supField,nv=prompt('שם חדש לתחום "'+oldf+'":',oldf);
     if(nv&&nv.trim()&&nv.trim()!==oldf){nv=nv.trim();sb.from('suppliers').update({field:nv}).eq('field',oldf).then(function(){UI.supField=nv;loadTable('suppliers');});}
