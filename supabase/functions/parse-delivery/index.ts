@@ -11,7 +11,7 @@ const CORS = {
 };
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const AI_KEY = Deno.env.get("ANTHROPIC_API_KEY") || "";
-const AI_MODEL = Deno.env.get("AI_MODEL_DOC") || "claude-sonnet-5-5";
+const MODELS = [Deno.env.get("AI_MODEL_DOC") || "claude-sonnet-5-5", Deno.env.get("AI_MODEL") || "claude-haiku-5-5"].filter((m, i, a) => a.indexOf(m) === i);
 const json = (o: unknown, status = 200) =>
   new Response(JSON.stringify(o), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
@@ -89,17 +89,22 @@ Deno.serve(async (req) => {
       ? { type: "document", source: { type: "base64", media_type: media, data: encodeBase64(bytes) } }
       : { type: "image", source: { type: "base64", media_type: media, data: encodeBase64(bytes) } };
 
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "x-api-key": AI_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({
-        model: AI_MODEL, max_tokens: 16000, system: SYSTEM,
-        tools: [TOOL], tool_choice: { type: "tool", name: "lines" },
-        messages: [{ role: "user", content: [block, { type: "text", text: "Extract the lines to receive, by room." }] }],
-      }),
-    });
-    if (!res.ok) return json({ ok: false, error: "ai_" + res.status, detail: (await res.text()).slice(0, 300) });
-    const out = await res.json();
+    let out: any = null, lastErr = "";
+    for (const model of MODELS) {
+      const res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "x-api-key": AI_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+        body: JSON.stringify({
+          model, max_tokens: 8000, system: SYSTEM,
+          tools: [TOOL], tool_choice: { type: "tool", name: "lines" },
+          messages: [{ role: "user", content: [block, { type: "text", text: "Extract the lines to receive, by room." }] }],
+        }),
+      });
+      if (res.ok) { out = await res.json(); break; }
+      lastErr = "ai_" + res.status + ":" + model + ":" + (await res.text()).slice(0, 200);
+      console.log("parse-delivery", lastErr);
+    }
+    if (!out) return json({ ok: false, error: "ai", detail: lastErr });
     const t = (out.content || []).find((c: any) => c.type === "tool_use")?.input || {};
     const rooms = (Array.isArray(t.rooms) ? t.rooms : []).map((r: any) => ({
       name: String(r.name || "כללי").trim().slice(0, 60) || "כללי",

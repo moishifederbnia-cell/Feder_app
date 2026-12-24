@@ -3609,7 +3609,8 @@ async function recvImport(file){
     var ss=await sb.auth.getSession(),tok=ss&&ss.data&&ss.data.session&&ss.data.session.access_token;
     var res=await fetch(DELIV_URL,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok},body:JSON.stringify({path:pth})});
     var j=await res.json().catch(function(){return {};});
-    if(!j.ok||!j.rooms||!j.rooms.length){say(j.error==='no_ai'?'קריאת מסמכים לא מופעלת בשרת.':'לא הצלחתי לקרוא שורות מהמסמך. נסה PDF ברור יותר, או הוסף ידנית.');return;}
+    if(!j.ok||!j.rooms||!j.rooms.length){var code=!res.ok?('HTTP '+res.status):(j.error||'no_lines'),det=String(j.detail||'').slice(0,160);
+      say(j.error==='no_ai'?'קריאת מסמכים לא מופעלת בשרת (חסר מפתח).':j.ok?'לא נמצאו שורות במסמך. נסה PDF ברור יותר, או הוסף ידנית.':'לא הצלחתי לקרוא את המסמך. קוד: '+code+(det?' · '+det:'')+'. שלח צילום מסך של ההודעה הזאת.');return;}
     RCV.pending={path:pth,data:j};recvPreview();say('');
   }catch(err){say('ההעלאה נכשלה: '+(err&&err.message||'')+'. נסה שוב.');}
 }
