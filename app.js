@@ -1270,7 +1270,7 @@ function expRowRO(x){
    '<div class="main"><div class="t">'+esc(x.vendor)+'</div><div class="muted">'+esc(pname(x.projectId))+' · '+fdate(x.date)+(x.pay?' · '+esc(x.pay):'')+(x.note?' · '+esc(x.note):'')+'</div></div><div class="amt">'+money(x.amount)+'</div></div>';
 }
 var WK={tasks:[],projects:[],stages:[],ok:false,showDone:false,mine:false,proj:'',he:false};
-var WK_HE={"اكتب ما اكتمل، ما توقف، وما العمل الأسبوع القادم": "כתוב מה הושלם, מה נתקע, ומה העבודה בשבוע הבא", "يلزم توثيق البنية التحتية قبل الإغلاق": "צריך תיעוד תשתיות לפני סגירה", "فعّل الإشعارات لتصلك المهام الجديدة": "הפעל התראות כדי לקבל משימות חדשות", "المهمة غير موجودة (ربما حُذفت)": "המשימה לא נמצאה (אולי נמחקה)", "تعذّر التحميل، حاول مرة أخرى": "הטעינה נכשלה, נסה שוב", "لم يتم الحفظ. حاول مرة أخرى": "לא נשמר. נסה שוב", "موشي يعتمد التحديث نهائياً": "מוישי מאשר את העדכון", "لم يُرسل. حاول مرة أخرى.": "לא נשלח. נסה שוב.", "لا توجد مهام مفتوحة": "אין משימות פתוחות", "المخططات والمستندات": "תוכניות ומסמכים", "عرض المهام المنجزة": "הצג משימות שבוצעו", "اكتب التحديث أولاً": "כתוב קודם את העדכון", "المهندسة المعمارية": "האדריכלית", "تمت إضافة المهمة": "המשימה נוספה", "تفعيل الإشعارات": "הפעל התראות", "إرسال إلى موشي": "שלח למוישי", "الأسبوع القادم": "השבוע הבא", "أُرسل إلى موشي": "נשלח למוישי", "إخفاء المنجزة": "הסתר משימות שבוצעו", "رسائل المشروع": "הודעות בפרויקט", "لا يوجد مشروع": "אין פרויקט", "تحديث أسبوعي": "עדכון שבועי", "تسجيل الخروج": "התנתקות", "جارٍ التحميل": "טוען", "فيدر للبناء": "פדר בניה", "كل المشاريع": "כל הפרויקטים", "مراحل العمل": "שלבי העבודה", "مهام مفتوحة": "משימות פתוחות", "وافق الزبون": "הלקוח אישר", "تم الإنجاز": "בוצע", "مهمة جديدة": "משימה חדשה", "مدير العمل": "מנהל העבודה", "رفض الزبون": "הלקוח דחה", "الإشعارات": "התראות", "توقف بسبب": "נתקע בגלל", "قيد العمل": "בעבודה", "كل المهام": "כל המשימות", "حتى تاريخ": "עד תאריך", "التغييرات": "שינויים", "لم تبدأ": "לא התחיל", "التوثيق": "תיעוד", "المشروع": "פרויקט", "اجتماع": "פגישה", "اكتملت": "הושלמה", "متأخرة": "באיחור", "المهمة": "המשימה", "الزبون": "הלקוח", "الطاقم": "הצוות", "أهلاً": "שלום", "إرجاع": "החזר", "اكتمل": "הושלם", "مهامي": "המשימות שלי", "إضافة": "הוסף", "رابط": "קישור", "مخطط": "תוכנית", "فتح": "פתח", "رد": "תשובה"};
+var WK_HE={"اكتب ما اكتمل، ما توقف، وما العمل الأسبوع القادم": "כתוב מה הושלם, מה נתקע, ומה העבודה בשבוע הבא", "يلزم توثيق البنية التحتية قبل الإغلاق": "צריך תיעוד תשתיות לפני סגירה", "فعّل الإشعارات لتصلك المهام الجديدة": "הפעל התראות כדי לקבל משימות חדשות", "المهمة غير موجودة (ربما حُذفت)": "המשימה לא נמצאה (אולי נמחקה)", "تعذّر التحميل، حاول مرة أخرى": "הטעינה נכשלה, נסה שוב", "لم يتم الحفظ. حاول مرة أخرى": "לא נשמר. נסה שוב", "موشي يعتمد التحديث نهائياً": "מוישי מאשר את העדכון", "لم يُرسل. حاول مرة أخرى.": "לא נשלח. נסה שוב.", "لا توجد مهام مفتوحة": "אין משימות פתוחות", "المخططات والمستندات": "תוכניות ומסמכים", "عرض المهام المنجزة": "הצג משימות שבוצעו", "اكتب التحديث أولاً": "כתוב קודם את העדכון", "المهندسة المعمارية": "האדריכלית", "تمت إضافة المهمة": "המשימה נוספה", "تفعيل الإشعارات": "הפעל התראות", "إرسال إلى موشي": "שלח למוישי", "الأسبوع القادم": "השבוע הבא", "أُرسل إلى موشي": "נשלח למוישי", "إخفاء المنجزة": "הסתר משימות שבוצעו", "رسائل المشروع": "הודעות בפרויקט", "لا يوجد مشروع": "אין פרויקט", "تحديث أسبوعي": "עדכון שבועי", "تسجيل الخروج": "התנתקות", "جارٍ التحميل": "טוען", "فيدر للبناء": "פדר בניה", "كل المشاريع": "כל הפרויקטים", "مراحل العمل": "שלבי העבודה", "مهام مفتوحة": "משימות פתוחות", "وافق الزبون": "הלקוח אישר", "تم الإنجاز": "בוצע", "مهمة جديدة": "משימה חדשה", "مدير العمل": "מנהל העבודה", "رفض الزبون": "הלקוח דחה", "الإشعارات": "התראות", "توقف بسبب": "נתקע בגלל", "قيد العمل": "בעבודה", "كل المهام": "כל המשימות", "حتى تاريخ": "עד תאריך", "التغييرات": "שינויים", "لم تبدأ": "לא התחיל", "التوثيق": "תיעוד", "المشروع": "פרויקט", "اجتماع": "פגישה", "اكتملت": "הושלמה", "متأخرة": "באיחור", "المهمة": "המשימה", "الزبون": "הלקוח", "الطاقم": "הצוות", "أهلاً": "שלום", "إرجاع": "החזר", "اكتمل": "הושלם", "مهامي": "המשימות שלי", "إضافة": "הוסף", "رابط": "קישור", "مخطط": "תוכנית", "فتح": "פתח", "رد": "תשובה", "إيصال / مصروف": "קבלה / הוצאה", "يصل إلى المكتب فقط. لا تظهر هنا مصاريف أخرى.": "נשלח למשרד בלבד. הוצאות אחרות לא מוצגות כאן.", "تصوير الإيصال": "צלם קבלה", "من المعرض": "מהגלריה", "المورّد / المحل": "ספק / חנות", "المبلغ (₪)": "סכום (₪)", "ملاحظة": "הערה", "إرسال الإيصال": "שלח קבלה", "صوّر الإيصال أو اكتب المبلغ": "צלם את הקבלה או כתוב סכום", "جارٍ الإرسال…": "שולח…", "تم إرسال الإيصال ✓": "הקבלה נשלחה ✓", "لم يتم الإرسال. حاول مرة أخرى.": "לא נשלח. נסה שוב."};
 function wa(ar,he){return WK.he?(he||ar||''):(ar||he||'');}
 function wkTr(h){if(!WK.he)return h;var ks=Object.keys(WK_HE).sort(function(a,b){return b.length-a.length;});ks.forEach(function(k){h=h.split(k).join(WK_HE[k]);});return h.replace(/lang="ar"/g,'lang="he"');}
 
@@ -2855,6 +2855,7 @@ document.addEventListener('click',function(ev){
   if(a==='dstadd'||a==='dstdel'||a==='dstsubadd'||a==='dstsubdel'){dstAct(a,el);return;}
   if(a==='infraunset'){sb.from('docs').update({infra:false,infra_note:null}).eq('id',id).then(function(){loadTable('docs');});return;}
   if(a==='wtadd'){workerAddTask();return;}
+  if(a==='wexpadd'){workerAddExpense(el);return;}
   if(a==='tasksby'){UI.taskFilter=el.getAttribute('data-v');UI.view='tasks';window.scrollTo(0,0);render();}
   else if(a==='hjump'){var tg=document.getElementById(el.getAttribute('data-v'));if(tg)tg.scrollIntoView({behavior:'smooth',block:'start'});}
   else if(a==='more'){UI.more=!UI.more;render();}
@@ -3033,6 +3034,7 @@ document.addEventListener('change',function(ev){
   }else if(t.classList&&t.classList.contains('recvin')){var rf=t.files&&t.files[0];t.value='';recvImport(rf);
   }else if(t.getAttribute&&t.getAttribute('data-ulang')){
     sb.from('profiles').update({lang:t.value}).eq('id',t.getAttribute('data-ulang')).select('id').then(function(r){toast(r.error||!r.data||!r.data.length?'לא נשמר. נסה שוב.':'השפה נשמרה ✓ (אצלו אחרי סגירה ופתיחה)');loadTable('profiles');});
+  }else if(t.classList&&t.classList.contains('wexpin')){var wf=t.files&&t.files[0];t.value='';if(wf){WK.expFile=wf;WK.expUrl=/pdf/i.test(wf.type)?'':URL.createObjectURL(wf);var pv=$('#wexpprev');if(pv)pv.innerHTML=WK.expUrl?'<img src="'+WK.expUrl+'" alt="" style="max-height:160px;width:auto;border-radius:10px">':'<span class="pdft">PDF</span> '+esc(wf.name||'');}
   }else if(t.getAttribute&&t.getAttribute('data-partner')){
     var pu=t.getAttribute('data-partner'),pv=t.checked;
     sb.from('profiles').update({partner:pv}).eq('id',pu).select('id').then(function(r){if(r.error||!r.data||!r.data.length){t.checked=!pv;toast(r.error&&r.error.message?r.error.message:'לא נשמר. נסה שוב.');}else toast(pv?'סומן כשותף ✓ (צריך לסגור ולפתוח את האפליקציה)':'הסימון הוסר');loadTable('profiles');});
@@ -3449,6 +3451,15 @@ function workerExtraHtml(){
     '<div class="grid2" style="margin-top:8px"><div class="fld" style="margin:0"><label for="wt_p">المشروع</label><select id="wt_p">'+projs.map(function(p){return '<option value="'+esc(p.id)+'"'+(p.id===pid?' selected':'')+'>'+esc(wa(p.name_ar,p.name))+'</option>';}).join('')+'</select></div>'+
     '<div class="fld" style="margin:0"><label for="wt_d">حتى تاريخ</label><input id="wt_d" type="date"></div></div>'+
     '<button class="btn btn-accent" type="submit" data-act="wtadd" style="margin-top:10px">'+ico('plus',20)+'إضافة</button></form>';
+  h+='<form class="card" id="wexpf" style="margin-top:12px" onsubmit="return false" dir="rtl" lang="ar"><b>إيصال / مصروف</b><div class="muted" style="margin:2px 0 8px">يصل إلى المكتب فقط. لا تظهر هنا مصاريف أخرى.</div>'+
+    '<div class="phprev phsmall" id="wexpprev">'+(WK.expFile?'<img src="'+esc(WK.expUrl||'')+'" alt="" style="max-height:160px;width:auto;border-radius:10px">':'')+'</div>'+
+    '<div class="grid2"><span class="btn btn-navy filebtn">'+ico('camera',22)+'تصوير الإيصال<input type="file" accept="image/*" capture="environment" class="wexpin" aria-label="تصوير الإيصال"></span>'+
+    '<span class="btn btn-line filebtn">'+ico('image',22)+'من المعرض<input type="file" accept="image/*,application/pdf" class="wexpin" aria-label="من المعرض"></span></div>'+
+    '<div class="grid2" style="margin-top:8px"><div class="fld" style="margin:0"><label for="we_v">المورّد / المحل</label><input id="we_v" autocomplete="off" maxlength="120"></div>'+
+    '<div class="fld" style="margin:0"><label for="we_a">المبلغ (₪)</label><input id="we_a" inputmode="decimal" autocomplete="off"></div></div>'+
+    '<div class="grid2" style="margin-top:8px"><div class="fld" style="margin:0"><label for="we_p">المشروع</label><select id="we_p">'+projs.map(function(p){return '<option value="'+esc(p.id)+'"'+(p.id===pid?' selected':'')+'>'+esc(wa(p.name_ar,p.name))+'</option>';}).join('')+'</select></div>'+
+    '<div class="fld" style="margin:0"><label for="we_n">ملاحظة</label><input id="we_n" autocomplete="off" maxlength="200"></div></div>'+
+    '<button class="btn btn-accent" type="submit" data-act="wexpadd" style="margin-top:10px">'+ico('receipt',20)+'إرسال الإيصال</button></form>';
   var pn=function(id){var p=projs.filter(function(q){return q.id===id;})[0];return p?wa(p.name_ar,p.name):'';};
   var fdd=function(x){return String(x||'').slice(0,10).split('-').reverse().join('/');};
   var who=function(m){var r=m.sender_role;return r==='client'?'الزبون':r==='architect'?'المهندسة المعمارية':r==='worker'?'مدير العمل':'الطاقم';};
@@ -3466,6 +3477,19 @@ function workerExtraHtml(){
     return d.photo?'<button class="doc" data-act="photo" data-id="'+esc(d.photo)+'"><div class="im">'+(PHOTO[d.photo]?mediaTag(d.photo):ico('image',30))+'</div><div class="tx"><div class="muted">'+esc(d.stage||'')+(d.note?' · '+esc(d.note):'')+'</div></div></button>':
       '<a class="btn btn-line" href="'+esc(/^https?:/i.test(d.link||'')?d.link:'#')+'" target="_blank" rel="noopener">'+ico('link',18)+' رابط</a>';}).join('')+'</div>';
   return h;
+}
+async function workerAddExpense(btn){
+  var v=(($('#we_v')||{}).value||'').trim(),a=String(($('#we_a')||{}).value||'').replace(/[^\d.]/g,''),p=($('#we_p')||{}).value,n=(($('#we_n')||{}).value||'').trim();
+  if(!WK.expFile&&!a){toast(wkTr('صوّر الإيصال أو اكتب المبلغ'));return;}
+  if(btn){btn.disabled=true;btn.textContent=wkTr('جارٍ الإرسال…');}
+  var path=null;
+  try{
+    if(WK.expFile){var f=WK.expFile,pdf=/pdf/i.test(f.type);var b=pdf?f:await shrink(f);path=AUTH.uid+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+(pdf?'.pdf':'.jpg');
+      var u=await sb.storage.from('photos').upload(path,b,{contentType:pdf?'application/pdf':'image/jpeg'});if(u.error)throw u.error;}
+    var r=await sb.rpc('worker_add_expense',{pid:p,vendor_name:v,amt:a?Number(a):null,exp_date:null,pay_method:null,note_text:n||null,photo_path:path});
+    if(r.error||!r.data)throw r.error||new Error('x');
+    WK.expFile=null;WK.expUrl='';toast(wkTr('تم إرسال الإيصال ✓'));render();
+  }catch(e){toast(wkTr('لم يتم الإرسال. حاول مرة أخرى.'));if(btn){btn.disabled=false;}render();}
 }
 async function workerAddTask(){
   var t=($('#wt_t')||{}).value||'',p=($('#wt_p')||{}).value,d=($('#wt_d')||{}).value||null;t=t.trim();
