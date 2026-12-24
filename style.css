@@ -832,3 +832,4 @@ html,body{overflow-x:clip}
 .rtph{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
 .rtph .rtimg{margin:0}
 .rtph .rtimg.rtsm{float:none}
+.btn.ready{background:#1f7a45!important;color:#fff!important}
