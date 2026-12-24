@@ -174,6 +174,7 @@ $$ select d.id, d.project_id, d.title, d.stage, d.substage, d.note, d.photo, d.l
    order by d.date desc nulls last, d.created_at desc limit 300 $$;
 
 -- הודעות שמשותפות לכולם בפרויקט (לא פרטיות של לקוח/אדריכלית ולא פנימיות)
+drop function if exists worker_messages();
 create or replace function worker_messages()
 returns table(id uuid, project_id uuid, body text, sender_role text, created_at timestamptz)
 language sql security definer stable set search_path = public as
