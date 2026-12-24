@@ -37,5 +37,5 @@ jobs:
         run: supabase functions deploy parse-task --project-ref "$PROJECT_REF" --no-verify-jwt --yes
       - name: Deploy gcal-auth (permanent Google Calendar connection)
         run: supabase functions deploy gcal-auth --project-ref "$PROJECT_REF" --no-verify-jwt --yes
-      - name: Deploy parse-delivery (goods receipt: read a supplier PDF by rooms)
+      - name: Deploy parse-delivery (goods receipt - reads a supplier PDF by rooms)
         run: supabase functions deploy parse-delivery --project-ref "$PROJECT_REF" --no-verify-jwt --yes
