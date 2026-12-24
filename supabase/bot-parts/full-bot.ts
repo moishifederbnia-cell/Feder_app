@@ -417,10 +417,12 @@ async function takePending(from: string): Promise<any | null> {
   if (Date.now() - Date.parse(data.created_at) > 10 * 60 * 1000) return null;
   return data.payload;
 }
-const YES = /^(כן|אישור|אשר|בטח|סבבה|yes|ok|okay|نعم|اي|أيوه)\s*[.!]?$/i;
+const YES = /^(כן+|כנ|כו|כם|קן|כן כן|כן תשמור|כן שמור|שמור|תשמור|אישור|אשר|מאשר|מאושר|בטח|סבבה|יאללה|אוקיי?|יופי|👍|✅|yes|ok|okay|نعم|اي|أيوه|ايوه)\s*[.!]*$/i;
+// a short message that is not a clear yes/no while something waits for approval: keep it waiting and ask again
+const SHORT_UNCLEAR = (t: string) => t.trim().length > 0 && t.trim().length <= 12 && !/\s\S+\s\S+/.test(t.trim());
 const NO = /^(לא|בטל|ביטול|עזוב|no|cancel|لا)\s*[.!]?$/i;
 
-const BOT_VERSION = "21.12.26 (פועל שטח: רק שלו)";
+const BOT_VERSION = "24.12.26 (כן עם שגיאת כתיב)";
 const GANTT_COLORS = ["ירוק", "כתום", "כחול", "אדום", "סגול", "אפור"];
 const ganttColor = (c: any) => { const v = String(c || "").trim(); return GANTT_COLORS.includes(v) ? v : null; };
 const strOrNull = (v: any) => { const t = String(v == null ? "" : v).trim(); return t && t !== "-" && t !== "אין" ? t : null; };
@@ -1163,7 +1165,11 @@ async function route(c: Ctx, text: string, media: { id: string; video: boolean }
       if (p) return YES.test(t) ? await execPending(p, c) : "בוטל.";
       if (YES.test(t)) return "אין פעולה שממתינה לאישור.";
     } else {
-      try { await db.from("bot_pending").delete().eq("phone", c.from); } catch (_e) { /* ignore */ }
+      try {
+        const keep = SHORT_UNCLEAR(t) && !media ? await peekPending(c.from) : null;
+        if (keep) return "לא הבנתי \"" + t.trim() + "\". הפעולה עדיין מחכה לאישור: לשמירה כתוב *כן*, לביטול כתוב *בטל*.";
+        await db.from("bot_pending").delete().eq("phone", c.from);
+      } catch (_e) { /* ignore */ }
     }
   }
   let m: { buf: Uint8Array; mime: string } | null = null;
@@ -1934,6 +1940,7 @@ async function reviseDraft(c: Ctx, p: any, text: string, P: any[]): Promise<{ ou
     await savePending(c.from, { ...p, items });
     return { out: "עדכנתי.\n\n" + showDraft(items) };
   }
+  if (SHORT_UNCLEAR(text)) return { out: "לא הבנתי \"" + text.trim() + "\". הטיוטה עדיין מחכה: לשמירה כתוב *כן*, לביטול *בטל*, או כתוב מה לשנות." };
   await db.from("bot_pending").delete().eq("phone", c.from);
   return { out: null };
 }

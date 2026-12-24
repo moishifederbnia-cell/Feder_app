@@ -119,6 +119,7 @@ async function reviseDraft(c: Ctx, p: any, text: string, P: any[]): Promise<{ ou
     await savePending(c.from, { ...p, items });
     return { out: "עדכנתי.\n\n" + showDraft(items) };
   }
+  if (SHORT_UNCLEAR(text)) return { out: "לא הבנתי \"" + text.trim() + "\". הטיוטה עדיין מחכה: לשמירה כתוב *כן*, לביטול *בטל*, או כתוב מה לשנות." };
   await db.from("bot_pending").delete().eq("phone", c.from);
   return { out: null };
 }
