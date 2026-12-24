@@ -296,7 +296,7 @@ function openRef(ref){
   if(AUTH.role==='worker'){
     if(t.k!=='task')return false;
     var wt=WK.tasks.filter(function(q){return q.id===t.id;})[0];
-    if(!wt){toast('المهمة غير موجودة (ربما حُذفت)');return false;}
+    if(!wt){toast(wkTr('المهمة غير موجودة (ربما حُذفت)'));return false;}
     WK.proj='';WK.mine=false;if(wt.status==='הושלם')WK.showDone=true;render();
     flashItem('[data-act="wtoggle"][data-id="'+t.id+'"]');return true;
   }
@@ -1231,7 +1231,7 @@ function vCalendar(){
 }
 
 /* users (admin) */
-var ROLES=[['pending','ממתין לאישור'],['admin','מנהל'],['team','צוות'],['architect','אדריכלית / מעצבת'],['ceo','מנכ״ל (דשבורד + הכול)'],['accountant','רואה חשבון'],['client','לקוח'],['worker','עובד שטח (ערבית, משימות בלבד)']];
+var ROLES=[['pending','ממתין לאישור'],['admin','מנהל'],['team','צוות'],['architect','אדריכלית / מעצבת'],['ceo','מנכ״ל (דשבורד + הכול)'],['accountant','רואה חשבון'],['client','לקוח'],['worker','מנהל עבודה (רק הפרויקטים ששויכו אליו)']];
 function vUsers(){
   var h=bandHtml('משתמשים והרשאות',null,{back:'חזרה'});
   h+='<main class="wrap" style="'+PULL+'">';
@@ -1253,6 +1253,7 @@ function vUsers(){
         var on=S.client_projects.some(function(c){return c.user_id===u.id&&c.projectId===p.id;});
         return '<label class="chk"><input type="checkbox" data-cp="'+esc(u.id)+'|'+esc(p.id)+'"'+(on?' checked':'')+'> '+esc(p.name)+'</label>';}).join(''):' אין פרויקטים')+'</div>';
     }
+    if(u.role==='worker'&&canUsers())h+='<div class="fld" style="margin:10px 0 0"><label for="ul_'+esc(u.id)+'">שפת האפליקציה וההתראות</label><select id="ul_'+esc(u.id)+'" data-ulang="'+esc(u.id)+'"><option value="he"'+(u.lang!=='ar'?' selected':'')+'>עברית</option><option value="ar"'+(u.lang==='ar'?' selected':'')+'>ערבית</option></select></div>';
     if(u.role==='worker'&&canUsers()){
       h+='<div style="margin-top:10px"><b style="font-size:15px">פרויקטים שעובד השטח רואה:</b><div class="muted" style="margin:2px 0 4px">הוא רואה רק משימות שמשויכות אליו, בפרויקטים שסימנת כאן.</div>'+(S.projects.length?S.projects.map(function(p){
         var on=S.worker_access.some(function(c){return c.user_id===u.id&&c.projectId===p.id;});
@@ -1268,7 +1269,11 @@ function expRowRO(x){
   return '<div class="item">'+(x.photo?'<button class="thumb" data-act="photo" data-id="'+esc(x.photo)+'" aria-label="הצג קבלה">'+(isPdf(x.photo)?'<span class="pdft">PDF</span>':'<img loading="lazy" decoding="async" class="thumb" src="'+purl(x.photo)+'" alt="">')+'</button>':'')+
    '<div class="main"><div class="t">'+esc(x.vendor)+'</div><div class="muted">'+esc(pname(x.projectId))+' · '+fdate(x.date)+(x.pay?' · '+esc(x.pay):'')+(x.note?' · '+esc(x.note):'')+'</div></div><div class="amt">'+money(x.amount)+'</div></div>';
 }
-var WK={tasks:[],projects:[],stages:[],ok:false,showDone:false,mine:false,proj:''};
+var WK={tasks:[],projects:[],stages:[],ok:false,showDone:false,mine:false,proj:'',he:false};
+var WK_HE={"اكتب ما اكتمل، ما توقف، وما العمل الأسبوع القادم": "כתוב מה הושלם, מה נתקע, ומה העבודה בשבוע הבא", "يلزم توثيق البنية التحتية قبل الإغلاق": "צריך תיעוד תשתיות לפני סגירה", "فعّل الإشعارات لتصلك المهام الجديدة": "הפעל התראות כדי לקבל משימות חדשות", "المهمة غير موجودة (ربما حُذفت)": "המשימה לא נמצאה (אולי נמחקה)", "تعذّر التحميل، حاول مرة أخرى": "הטעינה נכשלה, נסה שוב", "لم يتم الحفظ. حاول مرة أخرى": "לא נשמר. נסה שוב", "موشي يعتمد التحديث نهائياً": "מוישי מאשר את העדכון", "لم يُرسل. حاول مرة أخرى.": "לא נשלח. נסה שוב.", "لا توجد مهام مفتوحة": "אין משימות פתוחות", "المخططات والمستندات": "תוכניות ומסמכים", "عرض المهام المنجزة": "הצג משימות שבוצעו", "اكتب التحديث أولاً": "כתוב קודם את העדכון", "المهندسة المعمارية": "האדריכלית", "تمت إضافة المهمة": "המשימה נוספה", "تفعيل الإشعارات": "הפעל התראות", "إرسال إلى موشي": "שלח למוישי", "الأسبوع القادم": "השבוע הבא", "أُرسل إلى موشي": "נשלח למוישי", "إخفاء المنجزة": "הסתר משימות שבוצעו", "رسائل المشروع": "הודעות בפרויקט", "لا يوجد مشروع": "אין פרויקט", "تحديث أسبوعي": "עדכון שבועי", "تسجيل الخروج": "התנתקות", "جارٍ التحميل": "טוען", "فيدر للبناء": "פדר בניה", "كل المشاريع": "כל הפרויקטים", "مراحل العمل": "שלבי העבודה", "مهام مفتوحة": "משימות פתוחות", "وافق الزبون": "הלקוח אישר", "تم الإنجاز": "בוצע", "مهمة جديدة": "משימה חדשה", "مدير العمل": "מנהל העבודה", "رفض الزبون": "הלקוח דחה", "الإشعارات": "התראות", "توقف بسبب": "נתקע בגלל", "قيد العمل": "בעבודה", "كل المهام": "כל המשימות", "حتى تاريخ": "עד תאריך", "التغييرات": "שינויים", "لم تبدأ": "לא התחיל", "التوثيق": "תיעוד", "المشروع": "פרויקט", "اجتماع": "פגישה", "اكتملت": "הושלמה", "متأخرة": "באיחור", "المهمة": "המשימה", "الزبون": "הלקוח", "الطاقم": "הצוות", "أهلاً": "שלום", "إرجاع": "החזר", "اكتمل": "הושלם", "مهامي": "המשימות שלי", "إضافة": "הוסף", "رابط": "קישור", "مخطط": "תוכנית", "فتح": "פתח", "رد": "תשובה"};
+function wa(ar,he){return WK.he?(he||ar||''):(ar||he||'');}
+function wkTr(h){if(!WK.he)return h;var ks=Object.keys(WK_HE).sort(function(a,b){return b.length-a.length;});ks.forEach(function(k){h=h.split(k).join(WK_HE[k]);});return h.replace(/lang="ar"/g,'lang="he"');}
+
 async function loadWorker(){
   var r=await sb.rpc('worker_tasks'),r2=await sb.rpc('worker_projects'),r3=await sb.rpc('worker_stages');
   if(!r.error&&!r2.error){WK.tasks=r.data||[];WK.projects=r2.data||[];WK.stages=r3.error?[]:(r3.data||[]);WK.ok=true;WK.err=false;}else{WK.err=true;}
@@ -1280,7 +1285,7 @@ async function loadWorker(){
 }
 function vWorker(){
   var h='<header class="band"><div class="wrap"><div class="top"><div style="min-width:0"><div class="sub">فيدر للبناء</div><h1>أهلاً'+(AUTH.name?' '+esc(AUTH.name):'')+'</h1></div><img class="logo" src="'+LOGO+'" alt=""></div></div></header><main class="wrap" dir="rtl" lang="ar">';
-  if(!WK.ok){return h+'<div class="pull">'+emptyBox(WK.err?'تعذّر التحميل، حاول مرة أخرى.':'جارٍ التحميل…')+'</div></main>';}
+  if(!WK.ok){return wkTr(h+'<div class="pull">'+emptyBox(WK.err?'تعذّر التحميل، حاول مرة أخرى.':'جارٍ التحميل…')+'</div></main>');}
   var all=WK.tasks.filter(function(t){return (!WK.mine||t.mine)&&(!WK.proj||t.project_id===WK.proj);});
   var open=all.filter(function(t){return t.status!=='הושלם';}),done=all.filter(function(t){return t.status==='הושלם';});
   var today=todayStr();
@@ -1290,21 +1295,21 @@ function vWorker(){
     var tm=t.due_time?' · '+esc(t.due_time):'';
     var due=t.due?(!d&&t.due<today?chip('warn','متأخرة · '+fd(t.due)+tm):'<span class="muted">'+fd(t.due)+tm+'</span>'):'';
     var th=t.photo&&PHOTO[t.photo]?'<a class="tthumb" style="float:none;margin:0" href="'+esc(PHOTO[t.photo])+'" target="_blank" rel="noopener">'+mediaTag(t.photo)+'</a>':'';
-    return '<div class="item"><button class="tick '+(d?'d':'')+'" data-act="wtoggle" data-id="'+esc(t.id)+'" aria-label="'+(d?'إرجاع':'تم الإنجاز')+'">'+(d?ico('check',20):'')+'</button><div class="main"><div class="t"'+(d?' style="text-decoration:line-through;opacity:.7"':'')+'>'+(t.kind==='פגישה'?ico('cal',16)+' اجتماع: ':'')+esc(t.title_ar||t.title)+'</div>'+(t.title_ar&&t.title_ar!==t.title?'<div class="he" dir="rtl" lang="he">'+esc(t.title)+'</div>':'')+((t.notes_ar||t.notes)?'<div class="muted">'+esc(t.notes_ar||t.notes)+'</div>':'')+(t.notes_ar&&t.notes&&t.notes_ar!==t.notes?'<div class="he" dir="rtl" lang="he" style="font-weight:400">'+esc(t.notes)+'</div>':'')+(due?'<div>'+due+'</div>':'')+'</div>'+th+(t.assignee_name?chip('info',t.assignee_name):'')+'</div>';
+    return '<div class="item"><button class="tick '+(d?'d':'')+'" data-act="wtoggle" data-id="'+esc(t.id)+'" aria-label="'+(d?'إرجاع':'تم الإنجاز')+'">'+(d?ico('check',20):'')+'</button><div class="main"><div class="t"'+(d?' style="text-decoration:line-through;opacity:.7"':'')+'>'+(t.kind==='פגישה'?ico('cal',16)+' اجتماع: ':'')+esc(wa(t.title_ar,t.title))+'</div>'+(!WK.he&&t.title_ar&&t.title_ar!==t.title?'<div class="he" dir="rtl" lang="he">'+esc(t.title)+'</div>':'')+((wa(t.notes_ar,t.notes))?'<div class="muted">'+esc(wa(t.notes_ar,t.notes))+'</div>':'')+(!WK.he&&t.notes_ar&&t.notes&&t.notes_ar!==t.notes?'<div class="he" dir="rtl" lang="he" style="font-weight:400">'+esc(t.notes)+'</div>':'')+(due?'<div>'+due+'</div>':'')+'</div>'+th+(t.assignee_name?chip('info',t.assignee_name):'')+'</div>';
   }
   h+='<div class="card pull stat"><div class="k">مهام مفتوحة</div><div class="v">'+open.length+'</div></div>';
   var wstages=(WK.stages||[]).filter(function(r){return !WK.proj||r.project_id===WK.proj;});
-  if(wstages.length)h+='<div class="sec"><h2>مراحل العمل</h2></div><div class="stack">'+wstages.map(function(r){return '<div class="item"><div class="main"><div class="t">'+esc(r.title_ar||r.title)+'</div><div class="muted">'+esc(r.project_name_ar||r.project_name||'')+' · '+Math.round(Number(r.pct)||0)+'%'+(r.requires_infrastructure_doc?' · يلزم توثيق البنية التحتية قبل الإغلاق':'')+'</div></div>'+chip(Number(r.pct)>=100?'ok':'neutral',Number(r.pct)>=100?'اكتملت':Number(r.pct)>0?'قيد العمل':'لم تبدأ')+'</div>';}).join('')+'</div>';
+  if(wstages.length)h+='<div class="sec"><h2>مراحل العمل</h2></div><div class="stack">'+wstages.map(function(r){return '<div class="item"><div class="main"><div class="t">'+esc(wa(r.title_ar,r.title))+'</div><div class="muted">'+esc(wa(r.project_name_ar,r.project_name)||'')+' · '+Math.round(Number(r.pct)||0)+'%'+(r.requires_infrastructure_doc?' · يلزم توثيق البنية التحتية قبل الإغلاق':'')+'</div></div>'+chip(Number(r.pct)>=100?'ok':'neutral',Number(r.pct)>=100?'اكتملت':Number(r.pct)>0?'قيد العمل':'لم تبدأ')+'</div>';}).join('')+'</div>';
   h+='<div class="card" style="margin-top:12px"><b>تحديث أسبوعي</b><div class="muted" style="margin:4px 0 8px">اكتب ما اكتمل، ما توقف، وما العمل الأسبوع القادم. موشي يعتمد التحديث نهائياً.</div><div class="fld" style="margin:0"><label class="sr" for="wweekly">تحديث أسبوعي</label><textarea id="wweekly" rows="3" placeholder="اكتمل... / توقف بسبب... / الأسبوع القادم..."></textarea></div><button class="btn btn-accent" style="width:100%;margin-top:8px" data-act="wweekly">إرسال إلى موشي</button></div>';
   if(!pushOn()&&pushSupported())h+='<div class="card" style="margin-top:12px"><b>الإشعارات</b><div class="muted" style="margin:4px 0 8px">فعّل الإشعارات لتصلك المهام الجديدة.</div><button class="btn btn-accent" data-act="pushon">تفعيل الإشعارات</button><div class="muted" id="pushst" style="margin-top:6px"></div></div>';
   h+=''
   h+='<div class="filters" style="margin-top:8px"><button class="fchip" data-act="wmine" data-v="0" aria-pressed="'+(!WK.mine)+'">كل المهام</button><button class="fchip" data-act="wmine" data-v="1" aria-pressed="'+(!!WK.mine)+'">مهامي</button></div>';
-  h+='<div class="filters" style="margin-top:4px"><button class="fchip" data-act="wproj" data-id="" aria-pressed="'+(!WK.proj)+'">كل المشاريع</button>'+WK.projects.map(function(p){return '<button class="fchip" data-act="wproj" data-id="'+esc(p.id)+'" aria-pressed="'+(WK.proj===p.id)+'">'+esc(p.name_ar||p.name)+(p.name_ar&&p.name&&p.name_ar!==p.name?' · '+esc(p.name):'')+'</button>';}).join('')+'</div>';
+  h+='<div class="filters" style="margin-top:4px"><button class="fchip" data-act="wproj" data-id="" aria-pressed="'+(!WK.proj)+'">كل المشاريع</button>'+WK.projects.map(function(p){return '<button class="fchip" data-act="wproj" data-id="'+esc(p.id)+'" aria-pressed="'+(WK.proj===p.id)+'">'+esc(wa(p.name_ar,p.name))+(!WK.he&&p.name_ar&&p.name&&p.name_ar!==p.name?' · '+esc(p.name):'')+'</button>';}).join('')+'</div>';
   var list=WK.projects.filter(function(p){return !WK.proj||p.id===WK.proj;}),any=false;
   list.forEach(function(p){
     var ts=open.filter(function(t){return t.project_id===p.id;}).sort(function(a,b){return String(a.due||'9999').localeCompare(String(b.due||'9999'));});
     if(!ts.length)return;any=true;
-    h+='<div class="sec"><h2>'+esc(p.name_ar||p.name)+(p.name_ar&&p.name&&p.name_ar!==p.name?' <span class="he" dir="rtl" lang="he" style="font-size:15px">· '+esc(p.name)+'</span>':'')+'</h2></div>'+(p.address?'<div class="muted" style="margin:-6px 0 8px">'+esc(p.address_ar||p.address)+(p.address_ar&&p.address&&p.address_ar!==p.address?' · <span class="he" dir="rtl" lang="he">'+esc(p.address)+'</span>':'')+'</div>':'')+'<div class="stack">'+ts.map(row).join('')+'</div>';
+    h+='<div class="sec"><h2>'+esc(wa(p.name_ar,p.name))+(!WK.he&&p.name_ar&&p.name&&p.name_ar!==p.name?' <span class="he" dir="rtl" lang="he" style="font-size:15px">· '+esc(p.name)+'</span>':'')+'</h2></div>'+(p.address?'<div class="muted" style="margin:-6px 0 8px">'+esc(wa(p.address_ar,p.address))+(!WK.he&&p.address_ar&&p.address&&p.address_ar!==p.address?' · <span class="he" dir="rtl" lang="he">'+esc(p.address)+'</span>':'')+'</div>':'')+'<div class="stack">'+ts.map(row).join('')+'</div>';
   });
   if(!any)h+=emptyBox('لا توجد مهام مفتوحة 👍');
   h+=workerExtraHtml();
@@ -1312,7 +1317,7 @@ function vWorker(){
     h+='<div style="text-align:center;margin:18px 0 6px"><button class="link" data-act="wshowdone">'+(WK.showDone?'إخفاء المنجزة':'عرض المهام المنجزة ('+done.length+')')+'</button></div>';
     if(WK.showDone)h+='<div class="stack">'+done.map(row).join('')+'</div>';
   }
-  return h+'<div style="text-align:center;margin:26px 0 8px"><button class="link" data-act="logout">تسجيل الخروج</button></div><div class="muted" style="text-align:center;font-size:12px">'+(APP_VER?'v'+APP_VER:'')+'</div></main>';
+  return wkTr(h+'<div style="text-align:center;margin:26px 0 8px"><button class="link" data-act="logout">تسجيل الخروج</button></div><div class="muted" style="text-align:center;font-size:12px">'+(APP_VER?'v'+APP_VER:'')+'</div></main>');
 }
 
 /* client (restricted) view */
@@ -2657,12 +2662,12 @@ async function weeklySave(){
 }
 async function workerWeekly(){
   var txt=($('#wweekly')||{}).value||'';txt=txt.trim();
-  if(!txt){toast('اكتب التحديث أولاً');return;}
+  if(!txt){toast(wkTr('اكتب التحديث أولاً'));return;}
   var pid=WK.proj||(WK.projects[0]&&WK.projects[0].id);
-  if(!pid){toast('لا يوجد مشروع');return;}
+  if(!pid){toast(wkTr('لا يوجد مشروع'));return;}
   var r=await sb.rpc('worker_weekly_input',{pid:pid,txt:txt});
-  if(r.error){toast('لم يُرسل. حاول مرة أخرى.');return;}
-  $('#wweekly').value='';toast('أُرسل إلى موشي ✓');
+  if(r.error){toast(wkTr('لم يُرسل. حاول مرة أخرى.'));return;}
+  $('#wweekly').value='';toast(wkTr('أُرسل إلى موشي ✓'));
 }
 
 /* ---------- CEO dashboard (role: ceo) ---------- */
@@ -3026,6 +3031,8 @@ document.addEventListener('change',function(ev){
   }else if(t.getAttribute&&t.getAttribute('data-rcvnote')){var nid=t.getAttribute('data-rcvnote'),nv=t.value.trim();var nl=byId('order_lines',nid);if(nl&&(nl.note||'')!==nv){nl.note=nv;recvSet(nid,{note:nv||null}).then(function(ok){if(ok)toast('ההערה נשמרה ✓');});}
   }else if(t.getAttribute&&t.getAttribute('data-rcvph')){var fl=[].slice.call(t.files||[]);t.value='';recvPhotos(t.getAttribute('data-rcvph'),fl);
   }else if(t.classList&&t.classList.contains('recvin')){var rf=t.files&&t.files[0];t.value='';recvImport(rf);
+  }else if(t.getAttribute&&t.getAttribute('data-ulang')){
+    sb.from('profiles').update({lang:t.value}).eq('id',t.getAttribute('data-ulang')).select('id').then(function(r){toast(r.error||!r.data||!r.data.length?'לא נשמר. נסה שוב.':'השפה נשמרה ✓ (אצלו אחרי סגירה ופתיחה)');loadTable('profiles');});
   }else if(t.getAttribute&&t.getAttribute('data-partner')){
     var pu=t.getAttribute('data-partner'),pv=t.checked;
     sb.from('profiles').update({partner:pv}).eq('id',pu).select('id').then(function(r){if(r.error||!r.data||!r.data.length){t.checked=!pv;toast(r.error&&r.error.message?r.error.message:'לא נשמר. נסה שוב.');}else toast(pv?'סומן כשותף ✓ (צריך לסגור ולפתוח את האפליקציה)':'הסימון הוסר');loadTable('profiles');});
@@ -3263,9 +3270,9 @@ function subscribe(){
 async function boot(session){
   if(!session){gForget();UI.view='home';UI.tab='tasks';UI.projectId=null;UI.clientProject=null;UI.infraQ='';UI.infraSys='';WK.ok=false;WK.tasks=[];WK.stages=[];WK.proj='';G.srv=false;G.linked=false;try{if(snapUid)localStorage.removeItem('feder_snap_'+snapUid);}catch(e){}AUTH={state:'login',uid:null,name:'',role:'',msg:'',ok:AUTH.ok||''};loaded={};render();return;}
   AUTH.uid=session.user.id;snapUid=AUTH.uid;
-  var r=await sb.from('profiles').select('name,role,finance_access,expenses_access,partner').eq('id',AUTH.uid).maybeSingle();
+  var r=await sb.from('profiles').select('name,role,finance_access,expenses_access,partner,lang').eq('id',AUTH.uid).maybeSingle();
   var pr=r.data||{};
-  AUTH.name=pr.name||'';AUTH.role=pr.role||'pending';
+  AUTH.name=pr.name||'';AUTH.role=pr.role||'pending';AUTH.lang=pr.lang||'he';WK.he=AUTH.role==='worker'&&AUTH.lang!=='ar';
   var stf=(AUTH.role==='admin'||AUTH.role==='team'||AUTH.role==='ceo');AUTH.fin=!!pr.finance_access&&stf;AUTH.partner=!!pr.partner&&stf&&AUTH.role!=='admin';AUTH.exp=!!pr.expenses_access&&stf;
   if(AUTH.role==='pending'){AUTH.state='pending';render();return;}
   try{var aa=await sb.auth.mfa.getAuthenticatorAssuranceLevel();SEC.aal=aa.data&&aa.data.currentLevel;
@@ -3429,8 +3436,8 @@ async function infraSet(did,iid){
 
 /* ---------- v65: foreman (Arabic) – docs, shared messages, add task ---------- */
 async function loadWorkerExtra(){
-  try{var d=await sb.rpc('worker_docs'),m=await sb.rpc('worker_messages');WK.docs=d.error?[]:(d.data||[]);WK.msgs=m.error?[]:(m.data||[]);
-    var need=WK.docs.filter(function(x){return x.photo&&!PHOTO[x.photo];}).map(function(x){return x.photo;}).slice(0,60);
+  try{var d=await sb.rpc('worker_docs'),m=await sb.rpc('worker_messages'),pl=await sb.rpc('worker_plans'),ch=await sb.rpc('worker_changes');WK.docs=d.error?[]:(d.data||[]);WK.msgs=m.error?[]:(m.data||[]);WK.plans=pl.error?[]:(pl.data||[]);WK.changes=ch.error?[]:(ch.data||[]);
+    var need=WK.docs.filter(function(x){return x.photo&&!PHOTO[x.photo];}).map(function(x){return x.photo;}).slice(0,60).concat(WK.plans.filter(function(x){return x.file_path&&!PHOTO[x.file_path];}).map(function(x){return x.file_path;}).slice(0,60));
     if(need.length){var sr=await sb.storage.from('photos').createSignedUrls(need,21600);if(sr.data)sr.data.forEach(function(q){if(q.signedUrl&&q.path)PHOTO[q.path]=q.signedUrl;});}
     render();}catch(e){}
 }
@@ -3439,12 +3446,21 @@ function workerExtraHtml(){
   var projs=WK.projects;
   h+='<form class="card" id="wtaskf" style="margin-top:12px" onsubmit="return false" dir="rtl" lang="ar"><b>مهمة جديدة</b>'+
     '<div class="fld" style="margin:8px 0 0"><label for="wt_t">المهمة</label><input id="wt_t" autocomplete="off" maxlength="200"></div>'+
-    '<div class="grid2" style="margin-top:8px"><div class="fld" style="margin:0"><label for="wt_p">المشروع</label><select id="wt_p">'+projs.map(function(p){return '<option value="'+esc(p.id)+'"'+(p.id===pid?' selected':'')+'>'+esc(p.name_ar||p.name)+'</option>';}).join('')+'</select></div>'+
+    '<div class="grid2" style="margin-top:8px"><div class="fld" style="margin:0"><label for="wt_p">المشروع</label><select id="wt_p">'+projs.map(function(p){return '<option value="'+esc(p.id)+'"'+(p.id===pid?' selected':'')+'>'+esc(wa(p.name_ar,p.name))+'</option>';}).join('')+'</select></div>'+
     '<div class="fld" style="margin:0"><label for="wt_d">حتى تاريخ</label><input id="wt_d" type="date"></div></div>'+
     '<button class="btn btn-accent" type="submit" data-act="wtadd" style="margin-top:10px">'+ico('plus',20)+'إضافة</button></form>';
-  var ms=(WK.msgs||[]).filter(function(m){return !pid||m.project_id===pid;}).slice(0,5);
-  if(ms.length)h+='<div class="sec"><h2>رسائل المشروع</h2></div><div class="stack">'+ms.map(function(m){var p=projs.filter(function(q){return q.id===m.project_id;})[0];
-    return '<div class="item"><div class="main"><div class="t he" dir="rtl" lang="he">'+esc(m.body)+'</div><div class="muted">'+esc(p?(p.name_ar||p.name):'')+' · '+esc(String(m.created_at||'').slice(0,10).split('-').reverse().join('/'))+'</div></div></div>';}).join('')+'</div>';
+  var pn=function(id){var p=projs.filter(function(q){return q.id===id;})[0];return p?wa(p.name_ar,p.name):'';};
+  var fdd=function(x){return String(x||'').slice(0,10).split('-').reverse().join('/');};
+  var who=function(m){var r=m.sender_role;return r==='client'?'الزبون':r==='architect'?'المهندسة المعمارية':r==='worker'?'مدير العمل':'الطاقم';};
+  var ms=(WK.msgs||[]).filter(function(m){return !pid||m.project_id===pid;}).slice(0,8);
+  if(ms.length)h+='<div class="sec"><h2>رسائل المشروع</h2></div><div class="stack">'+ms.map(function(m){
+    return '<div class="item"><div class="main"><div class="t he" dir="rtl" lang="he">'+esc(m.body)+'</div><div class="muted">'+who(m)+(m.sender_name?' ('+esc(m.sender_name)+')':'')+' · '+esc(pn(m.project_id))+' · '+esc(fdd(m.created_at))+'</div></div></div>';}).join('')+'</div>';
+  var pls=(WK.plans||[]).filter(function(x){return !pid||x.project_id===pid;}).slice(0,20);
+  if(pls.length)h+='<div class="sec"><h2>المخططات والمستندات</h2></div><div class="stack">'+pls.map(function(x){var u=x.file_path&&PHOTO[x.file_path];
+    return '<div class="item"><div class="ftype">'+esc(String(x.file_type||'').toUpperCase()||'مخطط')+'</div><div class="main"><div class="t he" dir="rtl" lang="he">'+esc(x.title)+'</div><div class="muted">'+esc(pn(x.project_id))+' · '+esc(fdd(x.created_at))+'</div></div>'+(u?'<a class="btn btn-line" style="min-height:42px" href="'+esc(u)+'" target="_blank" rel="noopener">فتح</a>':'')+'</div>';}).join('')+'</div>';
+  var chs=(WK.changes||[]).filter(function(x){return !pid||x.project_id===pid;}).slice(0,15);
+  if(chs.length)h+='<div class="sec"><h2>التغييرات</h2></div><div class="stack">'+chs.map(function(x){
+    return '<div class="item"><div class="main"><div class="t he" dir="rtl" lang="he">'+esc(x.body)+'</div><div class="muted">'+esc(x.status||'')+(x.client_ok===true?' · وافق الزبون':x.client_ok===false?' · رفض الزبون':'')+' · '+esc(pn(x.project_id))+(x.reply?' · رد: '+esc(x.reply):'')+'</div></div></div>';}).join('')+'</div>';
   var ds=(WK.docs||[]).filter(function(d){return (!pid||d.project_id===pid)&&(d.photo||d.link);}).slice(0,24);
   if(ds.length)h+='<div class="sec"><h2>التوثيق</h2></div><div class="docs">'+ds.map(function(d){
     return d.photo?'<button class="doc" data-act="photo" data-id="'+esc(d.photo)+'"><div class="im">'+(PHOTO[d.photo]?mediaTag(d.photo):ico('image',30))+'</div><div class="tx"><div class="muted">'+esc(d.stage||'')+(d.note?' · '+esc(d.note):'')+'</div></div></button>':
@@ -3455,8 +3471,8 @@ async function workerAddTask(){
   var t=($('#wt_t')||{}).value||'',p=($('#wt_p')||{}).value,d=($('#wt_d')||{}).value||null;t=t.trim();
   if(!t){$('#wt_t').focus();return;}
   var r=await sb.rpc('worker_add_task',{pid:p,task_title:t,task_due:d,for_me:true});
-  if(r.error||!r.data){toast('لم يتم الحفظ. حاول مرة أخرى.');return;}
-  toast('تمت إضافة المهمة ✓');await loadWorker();
+  if(r.error||!r.data){toast(wkTr('لم يتم الحفظ. حاول مرة أخرى.'));return;}
+  toast(wkTr('تمت إضافة المهمة ✓'));await loadWorker();
 }
 /* ---------- v73: goods receipt (קבלת סחורה) inside an order: rooms, arrived / not arrived, note, photos ---------- */
 var DELIV_URL=SUPABASE_URL+'/functions/v1/parse-delivery';
