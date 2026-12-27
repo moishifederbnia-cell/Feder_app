@@ -3645,7 +3645,7 @@ async function recvImport(file){
   try{
     var blob=isPdfF?file:await shrink(file),pth=AUTH.uid+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+(isPdfF?'.pdf':'.jpg');
     var u=await sb.storage.from('photos').upload(pth,blob,{contentType:isPdfF?'application/pdf':'image/jpeg'});if(u.error)throw u.error;
-    say('קורא את השורות ומחלק לחדרים… זה לוקח עד דקה, לא לסגור את המסך',true);
+    say('קורא את כל העמודים ומחלק לחדרים… במסמך ארוך זה לוקח עד שתי דקות, לא לסגור את המסך',true);
     var ss=await sb.auth.getSession(),tok=ss&&ss.data&&ss.data.session&&ss.data.session.access_token;
     var ac=new AbortController(),tmo=setTimeout(function(){ac.abort();},150000),res;
     try{res=await fetch(DELIV_URL,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok},body:JSON.stringify({path:pth}),signal:ac.signal});}
@@ -3661,7 +3661,8 @@ function recvPreview(){
   var j=RCV.pending.data,n=j.rooms.reduce(function(a,r){return a+r.items.length;},0);
   form={e:'_rcv'};
   var html='<div class="scrim" data-act="closeSheet"></div><form class="sheet" role="dialog" aria-modal="true" aria-labelledby="rp_h" onsubmit="return false"><h2 id="rp_h" tabindex="-1">נמצאו '+n+' שורות ב-'+j.rooms.length+' חדרים</h2>'+
-    (j.supplier||j.ref?'<p class="muted" style="margin:0 0 8px">'+esc([j.supplier,j.ref].filter(Boolean).join(' · '))+'</p>':'')+
+    '<p class="muted" style="margin:0 0 8px">'+esc([j.supplier,j.ref,j.pages?('נקראו '+j.pages+' עמודים'):''].filter(Boolean).join(' · '))+'</p>'+
+    (j.missed&&j.missed.length?'<p class="ferr" style="margin:0 0 8px">לא הצלחתי לקרוא את עמודים '+esc(j.missed.join(', '))+'. אפשר לשמור ולהוסיף אותם ידנית, או לנסות שוב.</p>':'')+
     '<div class="stack">'+j.rooms.map(function(r){return '<details class="card rpv"><summary><b>'+esc(r.name)+'</b> · '+r.items.length+' שורות</summary><ul>'+r.items.map(function(x){return '<li>'+esc(x.item)+(x.qty?' · <b>'+esc(x.qty)+'</b>':'')+(x.note?' <span class="muted">('+esc(x.note)+')</span>':'')+'</li>';}).join('')+'</ul></details>';}).join('')+'</div>'+
     '<p class="muted" style="margin:10px 0 0">בדוק בקצרה שהחדרים נכונים. אפשר לתקן ולהוסיף שורות אחר כך.</p><p class="ferr" id="ferr" role="alert"></p>'+
     '<div class="fbtns"><button class="btn btn-navy" type="button" id="fsave" data-act="recvsave">שמור '+n+' שורות</button><button class="btn btn-line" type="button" data-act="closeSheet">ביטול</button></div></form>';
