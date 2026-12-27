@@ -1519,11 +1519,11 @@ window.addEventListener('popstate',function(e){
 });
 function ferr(m){var el=$('#ferr');if(el)el.textContent=m||'';}
 
-function shrink(file){
+function shrink(file,maxSide){
   return new Promise(function(res){
     if(!/^image\//.test(file.type)||/svg/.test(file.type)){res(file);return;}
     function fromImg(img,w,h){
-      var m=1600,r=Math.min(1,m/Math.max(w,h)),cw=Math.round(w*r),ch=Math.round(h*r);
+      var m=maxSide||1600,r=Math.min(1,m/Math.max(w,h)),cw=Math.round(w*r),ch=Math.round(h*r);
       var c=document.createElement('canvas');c.width=cw;c.height=ch;c.getContext('2d').drawImage(img,0,0,cw,ch);
       c.toBlob(function(b){res(b||file);},'image/jpeg',0.82);
     }
@@ -2849,7 +2849,10 @@ document.addEventListener('click',function(ev){
   if(a==='recvsave'){recvSave();return;}
   if(a==='recvaddroom'){recvAddRoom();return;}
   if(a==='recvaddline'){recvAddLine(el.getAttribute('data-v'));return;}
-  if(a==='recvreimp'){if(confirm('להעלות מסמך חדש? השורות והסימונים הקיימים יוחלפו.')){var fi=document.createElement('input');fi.type='file';fi.accept='application/pdf,image/*';fi.onchange=function(){if(fi.files[0])recvImport(fi.files[0]);};fi.click();}return;}
+  if(a==='rcvqrm'){RCV.queue.splice(+el.getAttribute('data-i'),1);render();return;}
+  if(a==='rcvqgo'){recvImport(RCV.queue.slice(),false);return;}
+  if(a==='recvmoredoc'){var fm=document.createElement('input');fm.type='file';fm.multiple=true;fm.accept='application/pdf,image/*';fm.onchange=function(){if(fm.files.length)recvImport(fm.files,true);};fm.click();return;}
+  if(a==='recvreimp'){if(confirm('להעלות מסמך חדש? השורות והסימונים הקיימים יוחלפו.')){var fi=document.createElement('input');fi.type='file';fi.accept='application/pdf,image/*';fi.multiple=true;fi.onchange=function(){if(fi.files.length)recvImport(fi.files,false);};fi.click();}return;}
   if(a==='topicf'){UI.topicF=el.getAttribute('data-v');render();return;}
   if(a==='dstopen'){dstOpen();return;}
   if(a==='dstadd'||a==='dstdel'||a==='dstsubadd'||a==='dstsubdel'){dstAct(a,el);return;}
@@ -3031,7 +3034,7 @@ document.addEventListener('change',function(ev){
     var p=$('#phprev');if(p&&/pdf/i.test(f.type)){p.innerHTML='<span class="pdft">PDF</span> '+esc(f.name||'');}else if(p){var isv=/^video\//.test(f.type),im=document.createElement(isv?'video':'img');if(isv){im.controls=true;im.muted=true;im.setAttribute('playsinline','');}else im.alt='';im.src=URL.createObjectURL(f);p.innerHTML='';p.appendChild(im);}
   }else if(t.getAttribute&&t.getAttribute('data-rcvnote')){var nid=t.getAttribute('data-rcvnote'),nv=t.value.trim();var nl=byId('order_lines',nid);if(nl&&(nl.note||'')!==nv){nl.note=nv;recvSet(nid,{note:nv||null}).then(function(ok){if(ok)toast('ההערה נשמרה ✓');});}
   }else if(t.getAttribute&&t.getAttribute('data-rcvph')){var fl=[].slice.call(t.files||[]);t.value='';recvPhotos(t.getAttribute('data-rcvph'),fl);
-  }else if(t.classList&&t.classList.contains('recvin')){var rf=t.files&&t.files[0];t.value='';recvImport(rf);
+  }else if(t.classList&&t.classList.contains('recvin')){RCV.queue=(RCV.queue||[]).concat([].slice.call(t.files||[])).slice(0,10);t.value='';RCV.msg='';render();
   }else if(t.getAttribute&&t.getAttribute('data-ulang')){
     sb.from('profiles').update({lang:t.value}).eq('id',t.getAttribute('data-ulang')).select('id').then(function(r){toast(r.error||!r.data||!r.data.length?'לא נשמר. נסה שוב.':'השפה נשמרה ✓ (אצלו אחרי סגירה ופתיחה)');loadTable('profiles');});
   }else if(t.classList&&t.classList.contains('wexpin')){var wf=t.files&&t.files[0];t.value='';if(wf){WK.expFile=wf;WK.expUrl=/pdf/i.test(wf.type)?'':URL.createObjectURL(wf);var pv=$('#wexpprev');if(pv)pv.innerHTML=WK.expUrl?'<img src="'+WK.expUrl+'" alt="" style="max-height:160px;width:auto;border-radius:10px">':'<span class="pdft">PDF</span> '+esc(wf.name||'');}
@@ -3516,8 +3519,10 @@ function vRecv(){
   h+='<main class="wrap recv" style="'+PULL+'">';
   if(!L.length){
     h+='<div class="card noprint"><b style="font-size:18px">מה אמור להגיע?</b><p class="muted" style="margin:6px 0 12px">מעלים את הצעת המחיר, ההזמנה או תעודת המשלוח (PDF או צילום). המערכת קוראת את השורות ומחלקת אותן לחדרים.</p>'+
-      '<div class="grid2"><span class="btn btn-accent filebtn">'+ico('plan',22)+'העלאת PDF<input type="file" accept="application/pdf,image/*" class="recvin" aria-label="העלאת הצעת מחיר או הזמנה"></span>'+
-      '<span class="btn btn-navy filebtn">'+ico('camera',22)+'צילום מסמך<input type="file" accept="image/*" capture="environment" class="recvin" aria-label="צילום מסמך"></span></div>'+
+      '<div class="grid2"><span class="btn btn-accent filebtn">'+ico('plan',22)+'קבצים / PDF<input type="file" multiple accept="application/pdf,image/*" class="recvin" aria-label="בחירת קבצים: הצעת מחיר או הזמנה"></span>'+
+      '<span class="btn btn-navy filebtn">'+ico('camera',22)+'צילום עמוד<input type="file" accept="image/*" capture="environment" class="recvin" aria-label="צילום עמוד"></span></div>'+
+      ((RCV.queue||[]).length?'<div class="rcvq2"><b>'+RCV.queue.length+' קבצים מוכנים לקריאה, לפי הסדר:</b>'+RCV.queue.map(function(f,i){return '<span class="chip c-neutral">'+(i+1)+'. '+esc((f.name||'צילום').slice(0,24))+' <button type="button" class="link" data-act="rcvqrm" data-i="'+i+'" aria-label="הסר">✕</button></span>';}).join('')+
+        '<div class="muted">עוד עמוד? מצלמים או בוחרים עוד קובץ, ואז קוראים הכל ביחד.</div><button class="btn btn-accent" style="width:100%;margin-top:8px" data-act="rcvqgo">'+ico('check',20)+'קרא '+RCV.queue.length+' קבצים וחלק לחדרים</button></div>':'')+
       '<p class="'+(RCV.busy?'rcvbusy':'ferr')+'" id="rcverr" role="status">'+(RCV.busy?'<span class="spin" aria-hidden="true"></span>':'')+esc(RCV.msg||'')+'</p><button class="link" style="margin-top:8px" data-act="recvaddroom">או להוסיף חדרים ושורות ידנית</button></div>';
     return h+'</main>';
   }
@@ -3551,7 +3556,7 @@ function vRecv(){
     (o.share_token?'<div class="muted rcvshr">יש קישור פעיל. מי שיש לו אותו רואה את הרשימה, בלי לשנות. <button class="link" data-act="recvunshare">ביטול הקישור</button></div>':'')+
     '<button class="btn btn-navy" data-act="recvcopy">'+ico('chat',20)+'העתק רשימת חוסרים (לוואטסאפ)</button>'+
     '<button class="btn btn-line" data-act="recvpdf">'+ico('report',20)+'דוח קבלת סחורה (PDF)</button>'+
-    '<div class="rcvmore"><button class="link" data-act="recvaddroom">+ חדר</button><span class="rcvfile"><button class="link" data-act="recvreimp">החלפת המסמך וקריאה מחדש</button></span></div></div>';
+    '<div class="rcvmore"><button class="link" data-act="recvaddroom">+ חדר</button><span class="rcvfile"><button class="link" data-act="recvmoredoc">+ מסמך נוסף (מוסיף שורות)</button> · <button class="link" data-act="recvreimp">החלפת המסמכים וקריאה מחדש</button></span></div></div>';
   h+=recvPrintHtml(o,p,sup,L,rooms,s);
   return h+'</main>';
 }
@@ -3637,24 +3642,28 @@ function recvCopy(){
   if(un.length)t+='\n\nעוד לא נבדקו: '+un.length+' פריטים.';
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(function(){toast('הועתק. אפשר להדביק בוואטסאפ ✓');},function(){prompt('העתק מכאן:',t);});else prompt('העתק מכאן:',t);
 }
-async function recvImport(file){
+async function recvImport(files,append){if(files&&!files.length&&files.size!=null)files=[files];files=[].slice.call(files||[]).filter(Boolean);
   var say=function(m,busy){RCV.msg=m;RCV.busy=!!busy;var e=$('#rcverr');if(e){e.className=busy?'rcvbusy':'ferr';e.innerHTML=(busy?'<span class="spin" aria-hidden="true"></span>':'')+esc(m);}if(!busy&&m)toast(m);};
-  if(!file)return;if(file.size>20*1024*1024){say('הקובץ גדול מדי (מעל 20MB).');return;}
-  var isPdfF=/pdf/i.test(file.type)||/\.pdf$/i.test(file.name||'');
-  if(RCV.busy)return;say('מעלה את המסמך…',true);
+  if(!files.length)return;if(files.length>10){say('אפשר עד 10 קבצים בפעם אחת.');return;}
+  if(files.some(function(f){return f.size>20*1024*1024;})){say('קובץ גדול מדי (מעל 20MB).');return;}
+  if(RCV.busy)return;say(files.length>1?'מעלה '+files.length+' קבצים…':'מעלה את המסמך…',true);
   try{
-    var blob=isPdfF?file:await shrink(file),pth=AUTH.uid+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+(isPdfF?'.pdf':'.jpg');
-    var u=await sb.storage.from('photos').upload(pth,blob,{contentType:isPdfF?'application/pdf':'image/jpeg'});if(u.error)throw u.error;
+    var paths=[];
+    for(var fi=0;fi<files.length;fi++){var file=files[fi],isPdfF=/pdf/i.test(file.type)||/\.pdf$/i.test(file.name||'');
+      if(files.length>1)say('מעלה קובץ '+(fi+1)+' מתוך '+files.length+'…',true);
+      var blob=isPdfF?file:await shrink(file,2400),pth=AUTH.uid+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+(isPdfF?'.pdf':'.jpg');
+      var u=await sb.storage.from('photos').upload(pth,blob,{contentType:isPdfF?'application/pdf':'image/jpeg'});if(u.error)throw u.error;paths.push(pth);}
+    RCV.queue=[];
     say('קורא את כל העמודים ומחלק לחדרים… במסמך ארוך זה לוקח עד שתי דקות, לא לסגור את המסך',true);
     var ss=await sb.auth.getSession(),tok=ss&&ss.data&&ss.data.session&&ss.data.session.access_token;
     var ac=new AbortController(),tmo=setTimeout(function(){ac.abort();},150000),res;
-    try{res=await fetch(DELIV_URL,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok},body:JSON.stringify({path:pth}),signal:ac.signal});}
+    try{res=await fetch(DELIV_URL,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok},body:JSON.stringify({paths:paths}),signal:ac.signal});}
     catch(fe){clearTimeout(tmo);say(fe&&fe.name==='AbortError'?'הקריאה לקחה יותר מדי זמן. נסה מסמך קטן יותר, או חלק אותו לשניים.':'אין חיבור לשרת הקריאה ('+(fe&&fe.message||'')+'). נסה שוב.');return;}
     clearTimeout(tmo);
     var j=await res.json().catch(function(){return {};});
     if(!j.ok||!j.rooms||!j.rooms.length){var code=!res.ok?('HTTP '+res.status):(j.error||'no_lines'),det=String(j.detail||'').slice(0,160);
       say(j.error==='no_ai'?'קריאת מסמכים לא מופעלת בשרת (חסר מפתח).':j.ok?'לא נמצאו שורות במסמך. נסה PDF ברור יותר, או הוסף ידנית.':'לא הצלחתי לקרוא את המסמך. קוד: '+code+(det?' · '+det:'')+'. שלח צילום מסך של ההודעה הזאת.');return;}
-    RCV.pending={path:pth,data:j};say('');recvPreview();
+    RCV.pending={path:paths[0],data:j,append:!!append};say('');recvPreview();
   }catch(err){say('ההעלאה נכשלה: '+(err&&err.message||'')+'. נסה שוב.');}
 }
 function recvPreview(){
@@ -3670,10 +3679,11 @@ function recvPreview(){
 }
 async function recvSave(){
   var pd=RCV.pending,o=byId('orders',UI.recvOrder);if(!pd||!o)return;var b=$('#fsave');if(b){b.disabled=true;b.textContent='שומר…';}
-  if(oLines(o.id).length){var d=await sb.from('order_lines').delete().eq('order_id',o.id);if(d.error){ferr('לא נמחקו השורות הקודמות. נסה שוב.');if(b)b.disabled=false;return;}}
-  var rows=[],k=0;pd.data.rooms.forEach(function(r){r.items.forEach(function(x){rows.push({order_id:o.id,project_id:o.projectId,room:r.name,line_no:x.line,item:x.item,qty:x.qty||null,room_note:x.note||null,sort:k++});});});
+  var base=pd.append?oLines(o.id).length:0;
+  if(!pd.append&&oLines(o.id).length){var d=await sb.from('order_lines').delete().eq('order_id',o.id);if(d.error){ferr('לא נמחקו השורות הקודמות. נסה שוב.');if(b)b.disabled=false;return;}}
+  var rows=[],k=base;pd.data.rooms.forEach(function(r){r.items.forEach(function(x){rows.push({order_id:o.id,project_id:o.projectId,room:r.name,line_no:x.line,item:x.item,qty:x.qty||null,room_note:x.note||null,sort:k++});});});
   for(var i=0;i<rows.length;i+=200){var r=await sb.from('order_lines').insert(rows.slice(i,i+200));if(r.error){ferr('לא נשמר: '+(r.error.message||'')+'. נסה שוב.');if(b)b.disabled=false;return;}}
-  var up={source_file:pd.path};if(pd.data.ref&&!o.ref)up.ref=pd.data.ref;if(o.status==='לא הוזמן')up.status='הוזמן';
+  var up=pd.append?{}:{source_file:pd.path};if(pd.data.ref&&!o.ref)up.ref=pd.data.ref;if(o.status==='לא הוזמן')up.status='הוזמן';
   await sb.from('orders').update(up).eq('id',o.id);
   RCV.pending=null;closeSheet();await Promise.all([loadTable('order_lines'),loadTable('orders')]);toast('נשמרו '+rows.length+' שורות ✓');
 }

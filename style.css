@@ -875,3 +875,4 @@ html,body{overflow-x:clip}
 .spin{width:22px;height:22px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--accent);animation:spin 1s linear infinite;flex:0 0 auto}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation-duration:3s}}
+.rcvq2{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px}.rcvq2 b{width:100%}.rcvq2 .muted{width:100%;font-size:14px}
