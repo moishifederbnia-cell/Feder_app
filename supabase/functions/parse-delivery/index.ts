@@ -3,6 +3,7 @@
 // Staff only. Uses the same ANTHROPIC_API_KEY secret as the bot. Deployed with "Verify JWT" off; the code checks the user.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { encodeBase64 } from "jsr:@std/encoding/base64";
+import { PDFDocument } from "npm:pdf-lib@1.17.1";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -25,22 +26,30 @@ Rules:
 - line: the line number in the document if there is one, else a running number.
 - Skip prices, totals, VAT, delivery fees, payment terms, headers and signatures.
 - supplier: supplier name if shown. ref: quote / order / delivery note number if shown.
-Keep rooms in the order they first appear. Do not invent lines.`;
+Keep rooms in the order they first appear. Do not invent lines.
+How to find the room of each line (work it out yourself from the layout):
+- Room per line: a column or text next to each item says the room / location (e.g. "סלון נסתרת"). Use it for that line.
+- Room as a heading: a heading or a separate row names a room ("חדר הורים", "קומה א - מטבח", "סלון:"), and the items under it (often many) belong to it until the next heading. Give every one of them that room.
+- Mixed: a heading sets the room, and a note next to a line can refine it (keep the refinement in n).
+- If the pages you get START with items before any room heading and those items show no room of their own, they continue the room from the previous page: set g to "" (empty) for them. Do not guess "כללי" for those.
+- Headings, subtotals and section titles are not product lines.
+IMPORTANT: documents often have 50-300 lines over many pages. Return EVERY product line on the pages you get, one entry per line, even when lines look similar or repeat. Never summarize.`;
 
 const TOOL = {
-  name: "lines", description: "Lines to receive, by room",
+  name: "lines", description: "Every product line on these pages",
   input_schema: {
     type: "object",
     properties: {
       supplier: { type: "string" }, ref: { type: "string" },
-      rooms: { type: "array", items: { type: "object", properties: {
-        name: { type: "string" },
-        items: { type: "array", items: { type: "object", properties: {
-          line: { type: "integer" }, item: { type: "string" }, qty: { type: "string" }, note: { type: "string" } },
-          required: ["item"] } } },
-        required: ["name", "items"] } },
+      lines: { type: "array", description: "ALL product lines on these pages, in document order. Never summarize, merge or skip.", items: { type: "object", properties: {
+        l: { type: "integer", description: "line number in the document, if shown" },
+        i: { type: "string", description: "item description" },
+        q: { type: "string", description: "quantity with unit" },
+        g: { type: "string", description: "clean Hebrew room name (merged, see rules); empty only for items at the top of the pages that continue the previous page's room" },
+        n: { type: "string", description: "original location text when it adds detail" } },
+        required: ["i"] } },
     },
-    required: ["rooms"],
+    required: ["lines"],
   },
 };
 
@@ -84,38 +93,59 @@ Deno.serve(async (req) => {
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (bytes.length > 25 * 1024 * 1024) return json({ ok: false, error: "too_big" });
     const isPdf = /\.pdf$/i.test(path) || (bytes[0] === 0x25 && bytes[1] === 0x50);
-    const media = isPdf ? "application/pdf" : (/\.png$/i.test(path) ? "image/png" : "image/jpeg");
-    const block = isPdf
-      ? { type: "document", source: { type: "base64", media_type: media, data: encodeBase64(bytes) } }
-      : { type: "image", source: { type: "base64", media_type: media, data: encodeBase64(bytes) } };
+    const media = /\.png$/i.test(path) ? "image/png" : "image/jpeg";
+    // a long PDF is read 2 pages at a time (in parallel), so no line is dropped for lack of room in one answer
+    const chunks: any[] = [];
+    let pageCount = 1;
+    if (isPdf) {
+      let src: any = null;
+      try { src = await PDFDocument.load(bytes, { ignoreEncryption: true }); pageCount = src.getPageCount(); } catch (_e) { src = null; }
+      if (!src || pageCount <= 2) chunks.push({ pages: [1, pageCount], block: { type: "document", source: { type: "base64", media_type: "application/pdf", data: encodeBase64(bytes) } } });
+      else for (let p = 0; p < Math.min(pageCount, 40); p += 2) {
+        const d = await PDFDocument.create();
+        const idx = [p, p + 1].filter((k) => k < pageCount);
+        (await d.copyPages(src, idx)).forEach((pg: any) => d.addPage(pg));
+        chunks.push({ pages: [p + 1, idx[idx.length - 1] + 1], block: { type: "document", source: { type: "base64", media_type: "application/pdf", data: encodeBase64(await d.save()) } } });
+      }
+    } else chunks.push({ pages: [1, 1], block: { type: "image", source: { type: "base64", media_type: media, data: encodeBase64(bytes) } } });
 
-    let out: any = null, lastErr = "";
-    for (const model of MODELS) {
-      const res = await fetch("https://api.anthropic.com/v1/messages", {
-        method: "POST",
-        headers: { "x-api-key": AI_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-        body: JSON.stringify({
-          model, max_tokens: 8000, system: SYSTEM,
-          tools: [TOOL], tool_choice: { type: "tool", name: "lines" },
-          messages: [{ role: "user", content: [block, { type: "text", text: "Extract the lines to receive, by room." }] }],
-        }),
-      });
-      if (res.ok) { out = await res.json(); break; }
-      lastErr = "ai_" + res.status + ":" + model + ":" + (await res.text()).slice(0, 200);
-      console.log("parse-delivery", lastErr);
-    }
-    if (!out) return json({ ok: false, error: "ai", detail: lastErr });
-    const t = (out.content || []).find((c: any) => c.type === "tool_use")?.input || {};
-    const rooms = (Array.isArray(t.rooms) ? t.rooms : []).map((r: any) => ({
-      name: String(r.name || "כללי").trim().slice(0, 60) || "כללי",
-      items: (Array.isArray(r.items) ? r.items : []).filter((x: any) => x && x.item).slice(0, 400).map((x: any, i: number) => ({
-        line: Number.isFinite(+x.line) ? +x.line : i + 1,
-        item: String(x.item).trim().slice(0, 300),
-        qty: String(x.qty || "").trim().slice(0, 40),
-        note: String(x.note || "").trim().slice(0, 80),
-      })),
-    })).filter((r: any) => r.items.length);
-    return json({ ok: true, supplier: String(t.supplier || "").slice(0, 80), ref: String(t.ref || "").slice(0, 60), rooms });
+    let lastErr = "";
+    const ask = async (ch: any) => {
+      for (let attempt = 0; attempt < 2; attempt++) for (const model of MODELS) {
+        const res = await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST",
+          headers: { "x-api-key": AI_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+          body: JSON.stringify({
+            model, max_tokens: 16000, system: SYSTEM,
+            tools: [TOOL], tool_choice: { type: "tool", name: "lines" },
+            messages: [{ role: "user", content: [ch.block, { type: "text", text: "These are pages " + ch.pages[0] + "-" + ch.pages[1] + " of " + pageCount + ". List every product line on them." }] }],
+          }),
+        });
+        if (res.ok) { const o = await res.json(); const t = (o.content || []).find((c: any) => c.type === "tool_use")?.input; if (t) return t; lastErr = "no_tool:" + model; continue; }
+        lastErr = "ai_" + res.status + ":" + model + ":" + (await res.text()).slice(0, 160);
+        console.log("parse-delivery", lastErr);
+      }
+      return null;
+    };
+    const outs: any[] = [];
+    for (let k = 0; k < chunks.length; k += 10) outs.push(...await Promise.all(chunks.slice(k, k + 10).map(ask)));
+    const good = outs.filter(Boolean);
+    if (!good.length) return json({ ok: false, error: "ai", detail: lastErr });
+    const missed = outs.map((o, k) => o ? null : chunks[k].pages.join("-")).filter(Boolean);
+    const byRoom = new Map<string, any[]>();
+    let n = 0, lastRoom = "";
+    // chunks stay in page order: lines with no room at the top of a chunk continue the room the previous pages ended with
+    for (const t of outs) { if (!t) { lastRoom = ""; continue; } for (const x of (Array.isArray(t.lines) ? t.lines : [])) {
+      if (!x || !x.i) continue;
+      let g = String(x.g || "").trim().slice(0, 60);
+      if (!g) g = lastRoom || "כללי"; else lastRoom = g;
+      if (!byRoom.has(g)) byRoom.set(g, []);
+      byRoom.get(g)!.push({ line: Number.isFinite(+x.l) && +x.l > 0 ? +x.l : ++n + 10000, item: String(x.i).trim().slice(0, 300), qty: String(x.q || "").trim().slice(0, 40), note: String(x.n || "").trim().slice(0, 80) });
+    } }
+    const rooms = [...byRoom.entries()].map(([name, items]) => ({ name, items: items.slice(0, 600) }));
+    const head = good.find((t: any) => t.supplier || t.ref) || {};
+    const t = { supplier: head.supplier, ref: head.ref };
+    return json({ ok: true, supplier: String(t.supplier || "").slice(0, 80), ref: String(t.ref || "").slice(0, 60), rooms, pages: pageCount, missed });
   } catch (e) {
     return json({ ok: false, error: "fail", detail: String(e).slice(0, 200) }, 500);
   }
