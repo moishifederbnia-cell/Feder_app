@@ -27,6 +27,12 @@ Rules:
 - Skip prices, totals, VAT, delivery fees, payment terms, headers and signatures.
 - supplier: supplier name if shown. ref: quote / order / delivery note number if shown.
 Keep rooms in the order they first appear. Do not invent lines.
+How to find the room of each line (work it out yourself from the layout):
+- Room per line: a column or text next to each item says the room / location (e.g. "סלון נסתרת"). Use it for that line.
+- Room as a heading: a heading or a separate row names a room ("חדר הורים", "קומה א - מטבח", "סלון:"), and the items under it (often many) belong to it until the next heading. Give every one of them that room.
+- Mixed: a heading sets the room, and a note next to a line can refine it (keep the refinement in n).
+- If the pages you get START with items before any room heading and those items show no room of their own, they continue the room from the previous page: set g to "" (empty) for them. Do not guess "כללי" for those.
+- Headings, subtotals and section titles are not product lines.
 IMPORTANT: documents often have 50-300 lines over many pages. Return EVERY product line on the pages you get, one entry per line, even when lines look similar or repeat. Never summarize.`;
 
 const TOOL = {
@@ -39,9 +45,9 @@ const TOOL = {
         l: { type: "integer", description: "line number in the document, if shown" },
         i: { type: "string", description: "item description" },
         q: { type: "string", description: "quantity with unit" },
-        g: { type: "string", description: "clean Hebrew room name (merged, see rules)" },
+        g: { type: "string", description: "clean Hebrew room name (merged, see rules); empty only for items at the top of the pages that continue the previous page's room" },
         n: { type: "string", description: "original location text when it adds detail" } },
-        required: ["i", "g"] } },
+        required: ["i"] } },
     },
     required: ["lines"],
   },
@@ -127,13 +133,15 @@ Deno.serve(async (req) => {
     if (!good.length) return json({ ok: false, error: "ai", detail: lastErr });
     const missed = outs.map((o, k) => o ? null : chunks[k].pages.join("-")).filter(Boolean);
     const byRoom = new Map<string, any[]>();
-    let n = 0;
-    for (const t of good) for (const x of (Array.isArray(t.lines) ? t.lines : [])) {
+    let n = 0, lastRoom = "";
+    // chunks stay in page order: lines with no room at the top of a chunk continue the room the previous pages ended with
+    for (const t of outs) { if (!t) { lastRoom = ""; continue; } for (const x of (Array.isArray(t.lines) ? t.lines : [])) {
       if (!x || !x.i) continue;
-      const g = String(x.g || "כללי").trim().slice(0, 60) || "כללי";
+      let g = String(x.g || "").trim().slice(0, 60);
+      if (!g) g = lastRoom || "כללי"; else lastRoom = g;
       if (!byRoom.has(g)) byRoom.set(g, []);
       byRoom.get(g)!.push({ line: Number.isFinite(+x.l) && +x.l > 0 ? +x.l : ++n + 10000, item: String(x.i).trim().slice(0, 300), qty: String(x.q || "").trim().slice(0, 40), note: String(x.n || "").trim().slice(0, 80) });
-    }
+    } }
     const rooms = [...byRoom.entries()].map(([name, items]) => ({ name, items: items.slice(0, 600) }));
     const head = good.find((t: any) => t.supplier || t.ref) || {};
     const t = { supplier: head.supplier, ref: head.ref };
