@@ -86,28 +86,33 @@ Deno.serve(async (req) => {
     if (!prof || !["admin", "team", "ceo"].includes(prof.role)) return json({ ok: false, error: "role" }, 403);
     if (!AI_KEY) return json({ ok: false, error: "no_ai" });
 
-    const path = String(b.path || "");
-    if (!/^[\w-]+\/[\w.-]+$/.test(path)) return json({ ok: false, error: "path" }, 400);
-    const { data: file, error } = await db.storage.from("photos").download(path);
-    if (error || !file) return json({ ok: false, error: "download" });
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    if (bytes.length > 25 * 1024 * 1024) return json({ ok: false, error: "too_big" });
-    const isPdf = /\.pdf$/i.test(path) || (bytes[0] === 0x25 && bytes[1] === 0x50);
-    const media = /\.png$/i.test(path) ? "image/png" : "image/jpeg";
-    // a long PDF is read 2 pages at a time (in parallel), so no line is dropped for lack of room in one answer
+    // one or more files (a quote that arrived as 2-3 photos, or a PDF plus a photo), read in the order given
+    const paths: string[] = (Array.isArray(b.paths) ? b.paths : [b.path]).map((x: any) => String(x || "")).filter(Boolean).slice(0, 10);
+    if (!paths.length || paths.some((p) => !/^[\w-]+\/[\w.-]+$/.test(p))) return json({ ok: false, error: "path" }, 400);
     const chunks: any[] = [];
-    let pageCount = 1;
-    if (isPdf) {
-      let src: any = null;
-      try { src = await PDFDocument.load(bytes, { ignoreEncryption: true }); pageCount = src.getPageCount(); } catch (_e) { src = null; }
-      if (!src || pageCount <= 2) chunks.push({ pages: [1, pageCount], block: { type: "document", source: { type: "base64", media_type: "application/pdf", data: encodeBase64(bytes) } } });
-      else for (let p = 0; p < Math.min(pageCount, 40); p += 2) {
-        const d = await PDFDocument.create();
-        const idx = [p, p + 1].filter((k) => k < pageCount);
-        (await d.copyPages(src, idx)).forEach((pg: any) => d.addPage(pg));
-        chunks.push({ pages: [p + 1, idx[idx.length - 1] + 1], block: { type: "document", source: { type: "base64", media_type: "application/pdf", data: encodeBase64(await d.save()) } } });
-      }
-    } else chunks.push({ pages: [1, 1], block: { type: "image", source: { type: "base64", media_type: media, data: encodeBase64(bytes) } } });
+    let pageCount = 0;
+    for (const path of paths) {
+      const { data: file, error } = await db.storage.from("photos").download(path);
+      if (error || !file) return json({ ok: false, error: "download" });
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (bytes.length > 25 * 1024 * 1024) return json({ ok: false, error: "too_big" });
+      const isPdf = /\.pdf$/i.test(path) || (bytes[0] === 0x25 && bytes[1] === 0x50);
+      const media = /\.png$/i.test(path) ? "image/png" : "image/jpeg";
+      // a long PDF is read 2 pages at a time (in parallel), so no line is dropped for lack of room in one answer
+      if (isPdf) {
+        let src: any = null, pc = 1;
+        try { src = await PDFDocument.load(bytes, { ignoreEncryption: true }); pc = src.getPageCount(); } catch (_e) { src = null; }
+        if (!src || pc <= 2) chunks.push({ pages: [pageCount + 1, pageCount + pc], block: { type: "document", source: { type: "base64", media_type: "application/pdf", data: encodeBase64(bytes) } } });
+        else for (let p = 0; p < Math.min(pc, 40); p += 2) {
+          const d = await PDFDocument.create();
+          const idx = [p, p + 1].filter((k) => k < pc);
+          (await d.copyPages(src, idx)).forEach((pg: any) => d.addPage(pg));
+          chunks.push({ pages: [pageCount + p + 1, pageCount + idx[idx.length - 1] + 1], block: { type: "document", source: { type: "base64", media_type: "application/pdf", data: encodeBase64(await d.save()) } } });
+        }
+        pageCount += pc;
+      } else { pageCount += 1; chunks.push({ pages: [pageCount, pageCount], block: { type: "image", source: { type: "base64", media_type: media, data: encodeBase64(bytes) } } }); }
+    }
+    if (chunks.length > 30) chunks.length = 30;
 
     let lastErr = "";
     const ask = async (ch: any) => {
