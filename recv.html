@@ -24,7 +24,7 @@ h2{font-size:20px;margin:22px 0 4px;display:flex;justify-content:space-between;g
 </style></head><body>
 <header><div class="w"><h1 id="h">קבלת סחורה</h1><p id="sub"></p><div class="bar"><i class="y" id="by"></i><i class="n" id="bn"></i></div><p id="st"></p></div></header>
 <main><div class="f" id="f" hidden><button data-f="all" aria-pressed="true">הכול</button><button data-f="no" aria-pressed="false">לא הגיע</button><button data-f="" aria-pressed="false">עוד לא נבדק</button><button data-f="yes" aria-pressed="false">הגיע</button></div>
-<div id="list"></div><p id="msg">טוען…</p><p class="foot">צפייה בלבד · פדר בניה</p></main>
+<div id="list"></div><div id="sig"></div><p id="msg">טוען…</p><p class="foot">צפייה בלבד · פדר בניה</p></main>
 <script>
 (function(){
 var URL_FN='https://jaaidfpfeihxfhzxsuak.supabase.co/functions/v1/parse-delivery';
@@ -42,7 +42,8 @@ function draw(){
       var s=l.status==='yes'?'<span class="st yes">✓ הגיע</span>':l.status==='no'?'<span class="st no">✗ לא הגיע</span>':'<span class="st un">עוד לא נבדק</span>';
       return '<div class="r"><div><b>'+esc(l.item)+'</b><br><small>'+(l.qty?'<b>'+esc(l.qty)+'</b>':'')+(l.note&&l.note!==r?' · '+esc(l.note):'')+'</small></div>'+s+
         (l.remark?'<div class="rm">הערה: '+esc(l.remark)+'</div>':'')+(l.photos&&l.photos.length?'<div class="ph">'+l.photos.map(function(u){return '<a href="'+esc(u)+'" target="_blank" rel="noopener"><img src="'+esc(u)+'" alt="תמונה" loading="lazy"></a>';}).join('')+'</div>':'')+'</div>';}).join('');});
-  $('list').innerHTML=h;$('msg').hidden=!!h;$('msg').textContent='אין פריטים להצגה.';
+  $('list').innerHTML=h;
+  $('sig').innerHTML=D.signed_by?'<div class="r" style="display:block;margin-top:20px"><b>נבדק ע״י '+esc(D.signed_by)+'</b> · '+esc(new Date(D.signed_at).toLocaleString("he-IL"))+(D.signature?'<br><img src="'+esc(D.signature)+'" alt="חתימה" style="height:90px;margin-top:8px;background:#fff">':'')+'</div>':'';$('msg').hidden=!!h;$('msg').textContent='אין פריטים להצגה.';
 }
 $('f').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;F=b.getAttribute('data-f');[].forEach.call($('f').children,function(x){x.setAttribute('aria-pressed',x===b);});draw();});
 if(!t){$('msg').textContent='הקישור לא תקין.';return;}

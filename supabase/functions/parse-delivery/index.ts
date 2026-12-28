@@ -62,7 +62,7 @@ Deno.serve(async (req) => {
     if (b.share) {
       const t = String(b.share);
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t)) return json({ ok: false }, 404);
-      const { data: o } = await db.from("orders").select("id,item,ref,status,project_id,supplier_id").eq("share_token", t).maybeSingle();
+      const { data: o } = await db.from("orders").select("id,item,ref,status,project_id,supplier_id,recv_signed_by,recv_signed_at,recv_signature").eq("share_token", t).maybeSingle();
       if (!o) return json({ ok: false }, 404);
       const [{ data: p }, { data: s }, { data: L }] = await Promise.all([
         db.from("projects").select("name").eq("id", o.project_id).maybeSingle(),
@@ -70,12 +70,13 @@ Deno.serve(async (req) => {
         db.from("order_lines").select("id,room,item,qty,room_note,status,note,photos,sort,line_no").eq("order_id", o.id).order("sort"),
       ]);
       const paths = (L || []).flatMap((l: any) => (Array.isArray(l.photos) ? l.photos : [])).filter((x: any) => typeof x === "string").slice(0, 300);
+      if (o.recv_signature) paths.push(o.recv_signature);
       const urls: Record<string, string> = {};
       if (paths.length) {
         const { data: su } = await db.storage.from("photos").createSignedUrls(paths, 3600);
         (su || []).forEach((x: any) => { if (x.signedUrl && x.path) urls[x.path] = x.signedUrl; });
       }
-      return json({ ok: true, item: o.item, ref: o.ref || "", project: p?.name || "", supplier: (s as any)?.name || "",
+      return json({ ok: true, item: o.item, ref: o.ref || "", signed_by: o.recv_signed_by || "", signed_at: o.recv_signed_at || "", signature: o.recv_signature ? urls[o.recv_signature] || "" : "", project: p?.name || "", supplier: (s as any)?.name || "",
         lines: (L || []).map((l: any) => ({ room: l.room, item: l.item, qty: l.qty || "", note: l.room_note || "", status: l.status || "", remark: l.note || "",
           photos: (Array.isArray(l.photos) ? l.photos : []).map((x: string) => urls[x]).filter(Boolean) })) });
     }
