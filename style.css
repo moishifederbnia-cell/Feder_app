@@ -639,7 +639,8 @@ html,body{overflow-x:clip}
 .sheet .fbtns{position:sticky;bottom:calc(-1 * env(safe-area-inset-bottom,0px));background:var(--surface);padding:10px 0 4px;margin-bottom:-4px;z-index:2;border-top:1px solid var(--line)}
 /* navigation: five items on the phone, the rest from the home screen */
 .nav .navlogo{display:none}
-.nav .wrap{grid-template-columns:repeat(5,minmax(0,1fr))}
+.nav .wrap{display:flex;max-width:none;padding-inline:0}
+.nav .wrap>button{flex:1 1 0;min-width:0}
 .nav .xtra{display:none}
 .nav button{font-size:12.5px}
 .nav button[aria-current="page"]{color:var(--ink);font-weight:800}
@@ -687,6 +688,7 @@ html,body{overflow-x:clip}
   .nav{top:0!important;bottom:0;right:0;left:auto;width:232px;background:var(--navy);border:0;border-radius:0!important;box-shadow:none!important;padding:22px 14px 14px!important;display:flex;flex-direction:column}
   .nav .navlogo{display:block;width:112px;height:auto;margin:0 auto 18px;border:0;border-radius:0}
   .nav .wrap{display:flex;flex-direction:column;gap:4px}
+  .nav .wrap>button{flex:none}
   .nav .xtra{display:flex}
   .nav button{flex-direction:row;justify-content:flex-start;align-items:center;gap:12px;height:52px!important;min-height:52px;margin:0;padding:0 14px;border-radius:10px;font-size:16px;font-weight:500;color:#E9E4DB}
   .nav button svg{color:#E9E4DB}
