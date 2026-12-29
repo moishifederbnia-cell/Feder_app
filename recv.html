@@ -40,7 +40,7 @@ function draw(){
     var all=L.filter(function(l){return l.room===r;});
     h+='<h2>'+esc(r)+'<span>'+all.filter(function(l){return l.status==='yes';}).length+' מתוך '+all.length+' הגיעו</span></h2>'+a.map(function(l){
       var s=l.status==='yes'?'<span class="st yes">✓ הגיע</span>':l.status==='no'?'<span class="st no">✗ לא הגיע</span>':'<span class="st un">עוד לא נבדק</span>';
-      return '<div class="r"><div><b>'+esc(l.item)+'</b><br><small>'+(l.qty?'<b>'+esc(l.qty)+'</b>':'')+(l.note&&l.note!==r?' · '+esc(l.note):'')+'</small></div>'+s+
+      return '<div class="r"><div><b>'+esc(l.item)+'</b><br><small>'+(l.qty?'<b>'+esc(l.qty)+'</b>':'')+(l.sku?' · מק״ט <bdi>'+esc(l.sku)+'</bdi>':'')+(l.note&&l.note!==r?' · '+esc(l.note):'')+'</small></div>'+s+
         (l.remark?'<div class="rm">הערה: '+esc(l.remark)+'</div>':'')+(l.photos&&l.photos.length?'<div class="ph">'+l.photos.map(function(u){return '<a href="'+esc(u)+'" target="_blank" rel="noopener"><img src="'+esc(u)+'" alt="תמונה" loading="lazy"></a>';}).join('')+'</div>':'')+'</div>';}).join('');});
   $('list').innerHTML=h;
   $('sig').innerHTML=D.signed_by?'<div class="r" style="display:block;margin-top:20px"><b>נבדק ע״י '+esc(D.signed_by)+'</b> · '+esc(new Date(D.signed_at).toLocaleString("he-IL"))+(D.signature?'<br><img src="'+esc(D.signature)+'" alt="חתימה" style="height:90px;margin-top:8px;background:#fff">':'')+'</div>':'';$('msg').hidden=!!h;$('msg').textContent='אין פריטים להצגה.';

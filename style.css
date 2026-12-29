@@ -883,3 +883,4 @@ html,body{overflow-x:clip}
 .sighint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#9aa3b0;pointer-events:none;font-size:16px}
 .sigrow{display:flex;gap:14px;align-items:center;margin:8px 0}
 .sigimg{height:80px;max-width:60%;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px}
+.sku{font-family:ui-monospace,Menlo,monospace;font-size:13px;background:var(--greige-soft);padding:0 4px;border-radius:4px;direction:ltr}
