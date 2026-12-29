@@ -3562,7 +3562,7 @@ function vRecv(){
   h+='<div class="rcvfoot noprint"><button class="btn btn-accent" data-act="recvshare">'+ico('send',20)+'שליחת קישור בוואטסאפ (צפייה בלבד)</button>'+
     (o.share_token?'<div class="muted rcvshr">יש קישור פעיל. מי שיש לו אותו רואה את הרשימה, בלי לשנות. <button class="link" data-act="recvunshare">ביטול הקישור</button></div>':'')+
     '<button class="btn btn-navy" data-act="recvcopy">'+ico('chat',20)+'העתק רשימת חוסרים (לוואטסאפ)</button>'+
-    '<div class="grid2"><button class="btn btn-line" data-act="recvpdf">'+ico('report',20)+'דוח מלא (PDF)</button><button class="btn btn-line" data-act="recvpdf" data-v="no">'+ico('report',20)+'דוח חוסרים (PDF)</button></div>'+
+    '<div class="grid2"><button class="btn btn-line" data-act="recvpdf">'+ico('report',20)+'דוח מלא (PDF)</button><button class="btn btn-line" data-act="recvpdf" data-v="no">'+ico('report',20)+'חוסרים והערות (PDF)</button></div>'+
     '<button class="link" data-act="recvcsv" data-v="all" style="justify-self:center">כל הרשימה לאקסל</button>'+
     '<div class="rcvmore"><button class="link" data-act="recvaddroom">+ חדר</button><span class="rcvfile"><button class="link" data-act="recvmoredoc">+ מסמך נוסף (מוסיף שורות)</button> · <button class="link" data-act="recvreimp">החלפת המסמכים וקריאה מחדש</button></span></div></div>';
   h+=recvPrintHtml(o,p,sup,L,rooms,s);
@@ -3733,9 +3733,9 @@ function rpPages(o,p,sup,L,rooms,pics,logo,sig,ALL){var MISS=!!ALL;
   var page=function(first){c=document.createElement('canvas');c.width=W;c.height=H;x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);x.direction='rtl';x.textBaseline='alphabetic';out.push(c);
     if(first){x.fillStyle=NAVY;x.fillRect(0,0,W,250);x.fillStyle=ORANGE;x.fillRect(0,250,W,8);
       if(logo){var lh=120,lw=logo.naturalWidth/logo.naturalHeight*lh;x.drawImage(logo,M,64,lw,lh);}
-      css(22,500);T('פדר בניה · לבנות בראש שקט',W-M,78,'#e6ebf2');css(48,800);T(MISS?'דוח חוסרים':'קבלת סחורה',W-M,138,'#fff');
+      css(22,500);T('פדר בניה · לבנות בראש שקט',W-M,78,'#e6ebf2');css(48,800);T(MISS?'דוח חוסרים והערות':'קבלת סחורה',W-M,138,'#fff');
       css(28,600);T(o.item||'',W-M,186,'#fff');css(21);T([p&&p.name,sup&&sup.name,o.ref].filter(Boolean).join(' · '),W-M,226,'#d6dde8');y=300;}
-    else{x.fillStyle=NAVY;x.fillRect(0,0,W,70);css(22,700);T((MISS?'דוח חוסרים · ':'קבלת סחורה · ')+(o.item||''),W-M,46,'#fff');css(18);T(p?p.name:'',M,46,'#d6dde8','left');y=110;}};
+    else{x.fillStyle=NAVY;x.fillRect(0,0,W,70);css(22,700);T((MISS?'חוסרים והערות · ':'קבלת סחורה · ')+(o.item||''),W-M,46,'#fff');css(18);T(p?p.name:'',M,46,'#d6dde8','left');y=110;}};
   var head=function(g,more){x.fillStyle='#EFEAE2';x.fillRect(M,y,W-2*M,48);x.fillStyle=ORANGE;x.fillRect(W-M-6,y,6,48);css(25,800);T(g+(more?' (המשך)':''),W-M-20,y+33);
     css(17,700);T('כמות',430,y+31,DIM,'center');T('הגיע',270,y+31,DIM,'center');T('לא הגיע',150,y+31,DIM,'center');y+=48;};
   var tick=function(X,Y,on,no){x.lineWidth=2;x.strokeStyle='#8b94a3';x.strokeRect(X-14,Y-14,28,28);if(!on)return;x.fillStyle=no?NO:YES;x.fillRect(X-15,Y-15,30,30);x.strokeStyle='#fff';x.lineWidth=4;x.beginPath();
@@ -3748,7 +3748,7 @@ function rpPages(o,p,sup,L,rooms,pics,logo,sig,ALL){var MISS=!!ALL;
   stats.forEach(function(sv){x.fillStyle='#F6F3EE';x.fillRect(bx-bw,y,bw,96);css(44,800);T(String(sv[1]),bx-bw/2,y+56,sv[2],'center');css(19,600);T(sv[0],bx-bw/2,y+84,DIM,'center');bx-=bw+12;});
   y+=96+18;
   var pw=W-2*M;x.fillStyle='#e7e2d9';x.fillRect(M,y,pw,14);if(tot){x.fillStyle=YES;x.fillRect(W-M-pw*yN/tot,y,pw*yN/tot,14);x.fillStyle=NO;x.fillRect(W-M-pw*(yN+nN)/tot,y,pw*nN/tot,14);}y+=44;
-  if(MISS){css(22,600);T('הפריטים שלא הגיעו, לפי חדר. להעביר לספק להשלמה.',W-M,y,NO);y+=20;}
+  if(MISS){var mN=L.filter(function(l){return l.status==='no';}).length,rN=L.length-mN;css(22,600);T((mN?mN+' פריטים לא הגיעו':'')+(mN&&rN?' · ':'')+(rN?rN+' פריטים עם הערה (למשל שבור / חסר חלק)':'')+'. לפי חדר, להעביר לספק.',W-M,y,NO);y+=20;}
   if(nN&&!MISS){css(24,800);T('חסרים ('+nN+')',W-M,y,NO);y+=12;css(20);L.filter(function(l){return l.status==='no';}).forEach(function(l){var t='• '+l.item+(l.sku?' · מק״ט '+l.sku:'')+(l.qty?' · כמות '+l.qty:'')+' · '+l.room+(l.note?' · '+l.note:'');wrap(t,W-2*M).forEach(function(k){y+=28;if(y>H-120){page();}T(k,W-M,y);});});y+=40;}
   rooms.forEach(function(g){var a=L.filter(function(l){return l.room===g;});
     if(y+140>H-90)page();head(g);
@@ -3757,7 +3757,7 @@ function rpPages(o,p,sup,L,rooms,pics,logo,sig,ALL){var MISS=!!ALL;
       var sub=[];if(l.sku)sub.push('מק״ט '+l.sku);if(l.room_note&&l.room_note!==g)sub.push(l.room_note);var nt=l.note?wrap('הערה: '+l.note,640):[];
       var h=ls.length*28+sub.length*23+nt.length*23+18;
       if(y+h+(mine.length?190:0)>H-90){page();head(g,1);}
-      if(m==='no'){x.fillStyle='#FDF1EE';x.fillRect(M,y,W-2*M,h+(mine.length?180:0));}
+      if(m==='no'){x.fillStyle='#FDF1EE';x.fillRect(M,y,W-2*M,h+(mine.length?180:0));}else if(l.note&&MISS){x.fillStyle='#FFF6E5';x.fillRect(M,y,W-2*M,h+(mine.length?180:0));}
       var Y=y+30;css(21,600);ls.forEach(function(k){T(k,W-M-20,Y);Y+=28;});
       css(17);sub.forEach(function(k){T(k,W-M-20,Y-4,DIM);Y+=23;});nt.forEach(function(k){T(k,W-M-20,Y-4,NO);Y+=23;});
       css(21,700);T(l.qty||'',430,y+h/2+8,INK,'center');tick(270,y+h/2,m==='yes');tick(150,y+h/2,m==='no',1);
@@ -3790,7 +3790,7 @@ function rpMakePdf(cs){
 }
 async function recvPdf(btn,onlyMissing){
   var o=byId('orders',UI.recvOrder);if(!o)return;var p=byId('projects',o.projectId),sup=byId('suppliers',o.supplierId),L=oLines(o.id),rooms=oRooms(o.id);
-  var ALL=L;if(onlyMissing){L=L.filter(function(l){return l.status==='no';});if(!L.length){toast('אין פריטים שסומנו "לא הגיע".');return;}rooms=rooms.filter(function(r){return L.some(function(l){return l.room===r;});});}
+  var ALL=L;if(onlyMissing){L=L.filter(function(l){return l.status==='no'||(l.note&&l.note.trim());});if(!L.length){toast('אין פריטים שלא הגיעו או עם הערה.');return;}rooms=rooms.filter(function(r){return L.some(function(l){return l.room===r;});});}
   var bt=btn&&btn.innerHTML;if(btn){btn.disabled=true;btn.textContent='מכין את הדוח…';}
   try{
     await ensurePhotos();
@@ -3801,7 +3801,7 @@ async function recvPdf(btn,onlyMissing){
     var sig=o.recv_signature?await rpLoadImg(purl(o.recv_signature)):null;
     var lost=pics.filter(function(z){return !z.img;}).length;
     var blob=rpMakePdf(rpPages(o,p,sup,L,rooms,pics,logo,sig,onlyMissing?ALL:null));
-    var name=(onlyMissing?'דוח חוסרים - ':'קבלת סחורה - ')+String(o.item||'הזמנה').replace(/[\\\/:*?"<>|]/g,' ').slice(0,60)+' - '+todayStr()+'.pdf';
+    var name=(onlyMissing?'חוסרים והערות - ':'קבלת סחורה - ')+String(o.item||'הזמנה').replace(/[\\\/:*?"<>|]/g,' ').slice(0,60)+' - '+todayStr()+'.pdf';
     var file=null;try{file=new File([blob],name,{type:'application/pdf'});}catch(e){}
     var shared=false;
     if(file&&navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:name});shared=true;}catch(e){if(e&&e.name==='AbortError')shared=true;}}
