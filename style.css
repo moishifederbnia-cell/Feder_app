@@ -885,3 +885,8 @@ html,body{overflow-x:clip}
 .sigimg{height:80px;max-width:60%;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px}
 .sku{font-family:ui-monospace,Menlo,monospace;font-size:13px;background:var(--greige-soft);padding:0 4px;border-radius:4px;direction:ltr}
 .rmplist{max-height:55vh;overflow:auto}.rmproom{font-weight:800;margin:12px 0 4px;font-size:16px}.chk.rmp{align-items:flex-start;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+.rcvmedia{margin-top:18px}
+.rmi{position:relative;display:inline-block}
+.rcvt.big{width:96px;height:96px;position:relative}
+.rcvadd.big{width:64px;height:64px}
+.playb{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:28px;text-shadow:0 1px 6px rgba(0,0,0,.6);pointer-events:none}

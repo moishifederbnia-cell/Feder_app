@@ -64,7 +64,7 @@ Deno.serve(async (req) => {
     if (b.share) {
       const t = String(b.share);
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t)) return json({ ok: false }, 404);
-      const { data: o } = await db.from("orders").select("id,item,ref,status,project_id,supplier_id,recv_signed_by,recv_signed_at,recv_signature").eq("share_token", t).maybeSingle();
+      const { data: o } = await db.from("orders").select("id,item,ref,status,project_id,supplier_id,recv_signed_by,recv_signed_at,recv_signature,recv_media").eq("share_token", t).maybeSingle();
       if (!o) return json({ ok: false }, 404);
       const [{ data: p }, { data: s }, { data: L }] = await Promise.all([
         db.from("projects").select("name").eq("id", o.project_id).maybeSingle(),
@@ -73,12 +73,14 @@ Deno.serve(async (req) => {
       ]);
       const paths = (L || []).flatMap((l: any) => (Array.isArray(l.photos) ? l.photos : [])).filter((x: any) => typeof x === "string").slice(0, 300);
       if (o.recv_signature) paths.push(o.recv_signature);
+      const media: string[] = (Array.isArray((o as any).recv_media) ? (o as any).recv_media : []).filter((x: any) => typeof x === "string").slice(0, 20);
+      paths.push(...media);
       const urls: Record<string, string> = {};
       if (paths.length) {
         const { data: su } = await db.storage.from("photos").createSignedUrls(paths, 3600);
         (su || []).forEach((x: any) => { if (x.signedUrl && x.path) urls[x.path] = x.signedUrl; });
       }
-      return json({ ok: true, item: o.item, ref: o.ref || "", signed_by: o.recv_signed_by || "", signed_at: o.recv_signed_at || "", signature: o.recv_signature ? urls[o.recv_signature] || "" : "", project: p?.name || "", supplier: (s as any)?.name || "",
+      return json({ ok: true, item: o.item, ref: o.ref || "", signed_by: o.recv_signed_by || "", signed_at: o.recv_signed_at || "", signature: o.recv_signature ? urls[o.recv_signature] || "" : "", media: media.map((x) => ({ url: urls[x] || "", video: /\.(mp4|mov|webm|m4v|3gp)$/i.test(x) })).filter((x) => x.url), project: p?.name || "", supplier: (s as any)?.name || "",
         lines: (L || []).map((l: any) => ({ room: l.room, item: l.item, sku: l.sku || "", qty: l.qty || "", note: l.room_note || "", status: l.status || "", remark: l.note || "",
           photos: (Array.isArray(l.photos) ? l.photos : []).map((x: string) => urls[x]).filter(Boolean) })) });
     }
