@@ -22,6 +22,7 @@ Rules:
 - room: a clean Hebrew room name. Merge variants of the same room ("סלון נסתרת", "סלון שולחן נ", "סלון נ עמוד" all go to "סלון"; "ח.אורחים", "ח אורחים נסת", "רחצה אורחים" go to "חדר אורחים"; "ח הורים", "נישה ר.הורים", "רחצה הורים" go to "חדר הורים"; "מטבח מגנטי", "מתחת אי" go to "מטבח"). Lines without a room go to "כללי".
 - note: the original location text from the document when it adds detail beyond the room (e.g. "סלון נסתרת"), else empty.
 - item: the product description, short and clear, keep model numbers, wattage, color temperature and sizes.
+- sku (k): the catalog / part number (מק"ט, מס' קטלוגי, קוד פריט, SKU) exactly as written, when the line has one; it is often a separate column. Do not put it inside the item text.
 - qty: quantity with unit as written ("4 יח'", "3 מטר"). 
 - line: the line number in the document if there is one, else a running number.
 - Skip prices, totals, VAT, delivery fees, payment terms, headers and signatures.
@@ -44,6 +45,7 @@ const TOOL = {
       lines: { type: "array", description: "ALL product lines on these pages, in document order. Never summarize, merge or skip.", items: { type: "object", properties: {
         l: { type: "integer", description: "line number in the document, if shown" },
         i: { type: "string", description: "item description" },
+        k: { type: "string", description: "catalog / part number (מק\"ט, SKU, קוד פריט) exactly as written, if the line has one" },
         q: { type: "string", description: "quantity with unit" },
         g: { type: "string", description: "clean Hebrew room name (merged, see rules); empty only for items at the top of the pages that continue the previous page's room" },
         n: { type: "string", description: "original location text when it adds detail" } },
@@ -62,22 +64,26 @@ Deno.serve(async (req) => {
     if (b.share) {
       const t = String(b.share);
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t)) return json({ ok: false }, 404);
-      const { data: o } = await db.from("orders").select("id,item,ref,status,project_id,supplier_id").eq("share_token", t).maybeSingle();
+      const { data: o } = await db.from("orders").select("id,item,ref,status,project_id,supplier_id,recv_signed_by,recv_signed_at,recv_signature,recv_media,recv_pdf,recv_pdf_at,recv_pdf_kind").eq("share_token", t).maybeSingle();
       if (!o) return json({ ok: false }, 404);
       const [{ data: p }, { data: s }, { data: L }] = await Promise.all([
         db.from("projects").select("name").eq("id", o.project_id).maybeSingle(),
         o.supplier_id ? db.from("suppliers").select("name").eq("id", o.supplier_id).maybeSingle() : Promise.resolve({ data: null }),
-        db.from("order_lines").select("id,room,item,qty,room_note,status,note,photos,sort,line_no").eq("order_id", o.id).order("sort"),
+        db.from("order_lines").select("status").eq("order_id", o.id),
       ]);
-      const paths = (L || []).flatMap((l: any) => (Array.isArray(l.photos) ? l.photos : [])).filter((x: any) => typeof x === "string").slice(0, 300);
+      const paths: string[] = [];
+      if ((o as any).recv_pdf) paths.push((o as any).recv_pdf);
+      if (o.recv_signature) paths.push(o.recv_signature);
+      const media: string[] = (Array.isArray((o as any).recv_media) ? (o as any).recv_media : []).filter((x: any) => typeof x === "string").slice(0, 20);
+      paths.push(...media);
       const urls: Record<string, string> = {};
       if (paths.length) {
-        const { data: su } = await db.storage.from("photos").createSignedUrls(paths, 3600);
+        const { data: su } = await db.storage.from("photos").createSignedUrls(paths, 86400);
         (su || []).forEach((x: any) => { if (x.signedUrl && x.path) urls[x.path] = x.signedUrl; });
       }
-      return json({ ok: true, item: o.item, ref: o.ref || "", project: p?.name || "", supplier: (s as any)?.name || "",
-        lines: (L || []).map((l: any) => ({ room: l.room, item: l.item, qty: l.qty || "", note: l.room_note || "", status: l.status || "", remark: l.note || "",
-          photos: (Array.isArray(l.photos) ? l.photos : []).map((x: string) => urls[x]).filter(Boolean) })) });
+      return json({ ok: true, item: o.item, ref: o.ref || "", signed_by: o.recv_signed_by || "", signed_at: o.recv_signed_at || "", signature: o.recv_signature ? urls[o.recv_signature] || "" : "", media: media.map((x) => ({ url: urls[x] || "", video: /\.(mp4|mov|webm|m4v|3gp)$/i.test(x) })).filter((x) => x.url), project: p?.name || "", supplier: (s as any)?.name || "",
+        pdf: (o as any).recv_pdf ? urls[(o as any).recv_pdf] || "" : "", pdf_at: (o as any).recv_pdf_at || "", pdf_kind: (o as any).recv_pdf_kind || "",
+        total: (L || []).length, yes: (L || []).filter((l: any) => l.status === "yes").length, no: (L || []).filter((l: any) => l.status === "no").length });
     }
     const tok = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
     const { data: u } = await db.auth.getUser(tok);
@@ -145,7 +151,7 @@ Deno.serve(async (req) => {
       let g = String(x.g || "").trim().slice(0, 60);
       if (!g) g = lastRoom || "כללי"; else lastRoom = g;
       if (!byRoom.has(g)) byRoom.set(g, []);
-      byRoom.get(g)!.push({ line: Number.isFinite(+x.l) && +x.l > 0 ? +x.l : ++n + 10000, item: String(x.i).trim().slice(0, 300), qty: String(x.q || "").trim().slice(0, 40), note: String(x.n || "").trim().slice(0, 80) });
+      byRoom.get(g)!.push({ line: Number.isFinite(+x.l) && +x.l > 0 ? +x.l : ++n + 10000, item: String(x.i).trim().slice(0, 300), sku: String(x.k || "").trim().slice(0, 60), qty: String(x.q || "").trim().slice(0, 40), note: String(x.n || "").trim().slice(0, 80) });
     } }
     const rooms = [...byRoom.entries()].map(([name, items]) => ({ name, items: items.slice(0, 600) }));
     const head = good.find((t: any) => t.supplier || t.ref) || {};

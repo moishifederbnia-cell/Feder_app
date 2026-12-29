@@ -1400,6 +1400,7 @@ function draw(){
   if(typed&&$('#msgin'))$('#msgin').value=typed;
   window.scrollTo(0,y);
   if((aid==='msgin'||aid==='sq'||aid==='lq')&&$('#'+aid)){var n=$('#'+aid);n.focus({preventScroll:true});}
+  recvAfterRender();
 }
 
 function openAddPsup(){
@@ -2843,12 +2844,22 @@ document.addEventListener('click',function(ev){
   if(a==='recvbulk'){recvBulk();return;}
   if(a==='recvundo'){recvUndo();return;}
   if(a==='recvcopy'){recvCopy();return;}
+  if(a==='recvcsv'){recvCsv(el.getAttribute('data-v')==='no');return;}
   if(a==='recvshare'){recvShare();return;}
+  if(a==='rshgo'){var kd=el.getAttribute('data-v');if(kd==='missing'){RCV.missShare=true;closeSheet();setTimeout(recvMissPick,250);}else{var ww=window.open('about:blank','_blank');closeSheet();recvShareGo('full',ww);}return;}
   if(a==='recvunshare'){recvUnshare();return;}
-  if(a==='recvpdf'){recvPdf(el);return;}
+  if(a==='recvpdf'){if(el.getAttribute('data-v')==='no')recvMissPick();else recvPdf(el,false);return;}
+  if(a==='rmpall'){document.querySelectorAll('[data-rmp]').forEach(function(c){c.checked=el.getAttribute('data-v')==='1';});return;}
+  if(a==='rmpgo'){var ids=[].slice.call(document.querySelectorAll('[data-rmp]')).filter(function(c){return c.checked;}).map(function(c){return c.getAttribute('data-rmp');});
+    if(!ids.length){ferr('סמן לפחות שורה אחת.');return;}RCV.missIds=ids;if(RCV.missShare){RCV.missShare=false;var w2=window.open('about:blank','_blank');closeSheet();recvShareGo('missing',w2);return;}closeSheet();setTimeout(function(){recvPdf(null,true);},250);return;}
   if(a==='recvsave'){recvSave();return;}
+  if(a==='sigerase'){sigErase();return;}
+  if(a==='sigsave'){sigSave(el);return;}
+  if(a==='sigclear'){sigClear();return;}
   if(a==='recvaddroom'){recvAddRoom();return;}
   if(a==='recvaddline'){recvAddLine(el.getAttribute('data-v'));return;}
+  if(a==='recvskus'){recvSkus(el);return;}
+  if(a==='rmedrm'){var mo=byId('orders',UI.recvOrder);if(mo&&confirm('להסיר את הקובץ מההזמנה?')){var mm=(mo.recv_media||[]).slice();mm.splice(+el.getAttribute('data-i'),1);sb.from('orders').update({recv_media:mm}).eq('id',mo.id).then(function(){loadTable('orders');});}return;}
   if(a==='rcvqrm'){RCV.queue.splice(+el.getAttribute('data-i'),1);render();return;}
   if(a==='rcvqgo'){recvImport(RCV.queue.slice(),false);return;}
   if(a==='recvmoredoc'){var fm=document.createElement('input');fm.type='file';fm.multiple=true;fm.accept='application/pdf,image/*';fm.onchange=function(){if(fm.files.length)recvImport(fm.files,true);};fm.click();return;}
@@ -3037,6 +3048,7 @@ document.addEventListener('change',function(ev){
   }else if(t.classList&&t.classList.contains('recvin')){RCV.queue=(RCV.queue||[]).concat([].slice.call(t.files||[])).slice(0,10);t.value='';RCV.msg='';render();
   }else if(t.getAttribute&&t.getAttribute('data-ulang')){
     sb.from('profiles').update({lang:t.value}).eq('id',t.getAttribute('data-ulang')).select('id').then(function(r){toast(r.error||!r.data||!r.data.length?'לא נשמר. נסה שוב.':'השפה נשמרה ✓ (אצלו אחרי סגירה ופתיחה)');loadTable('profiles');});
+  }else if(t.classList&&t.classList.contains('rmedin')){var mf=[].slice.call(t.files||[]);t.value='';recvMediaAdd(mf);
   }else if(t.classList&&t.classList.contains('wexpin')){var wf=t.files&&t.files[0];t.value='';if(wf){WK.expFile=wf;WK.expUrl=/pdf/i.test(wf.type)?'':URL.createObjectURL(wf);var pv=$('#wexpprev');if(pv)pv.innerHTML=WK.expUrl?'<img src="'+WK.expUrl+'" alt="" style="max-height:160px;width:auto;border-radius:10px">':'<span class="pdft">PDF</span> '+esc(wf.name||'');}
   }else if(t.getAttribute&&t.getAttribute('data-partner')){
     var pu=t.getAttribute('data-partner'),pv=t.checked;
@@ -3172,7 +3184,7 @@ async function reportPrint(btn){
 /* when the report opens, get the photos ready in the background */
 function reportPrefetch(){if(repNeedPhotos()){if(PH_AT&&Date.now()-PH_AT>5*3600000){Object.keys(PHOTO).forEach(function(k){delete PHOTO[k];});}ensurePhotos();}}
 async function ensurePhotos(){
-  var need=[];S.expenses.concat(S.docs,S.supplier_docs,S.tasks,S.order_lines||[]).forEach(function(x){tPhotos(x).forEach(function(ph){if(!PHOTO[ph]&&need.indexOf(ph)<0)need.push(ph);});});
+  var need=[];(S.orders||[]).forEach(function(x){(Array.isArray(x.recv_media)?x.recv_media:[]).concat(x.recv_signature?[x.recv_signature]:[]).forEach(function(ph){if(!PHOTO[ph]&&need.indexOf(ph)<0)need.push(ph);});});S.expenses.concat(S.docs,S.supplier_docs,S.tasks,S.order_lines||[]).forEach(function(x){tPhotos(x).forEach(function(ph){if(!PHOTO[ph]&&need.indexOf(ph)<0)need.push(ph);});});
   if(!need.length)return;
   for(var k=0;k<need.length;k+=100){var r=await sb.storage.from('photos').createSignedUrls(need.slice(k,k+100),21600);
   if(r.data){if(!PH_AT||k===0&&!Object.keys(PHOTO).length)PH_AT=Date.now();r.data.forEach(function(d){if(d.signedUrl&&d.path)PHOTO[d.path]=d.signedUrl;});}}
@@ -3511,6 +3523,7 @@ function recvBtnHtml(o){
   var s=oSum(o.id);
   return '<button class="btn btn-navy recvbtn" data-act="recvopen" data-id="'+esc(o.id)+'">'+ico('check',20)+'קבלת סחורה'+(s.n?'<span class="recvsum">'+s.y+'/'+s.n+' הגיעו'+(s.no?' · '+s.no+' לא':'')+'</span>':'')+'</button>';
 }
+function recvAfterRender(){if(UI.view==='recv')setTimeout(sigInit,0);}
 function recvOpen(oid){UI.recvOrder=oid;UI.recvRoom=-1;UI.recvF='all';UI.recvQ='';RCV.undo=null;UI.view='recv';window.scrollTo(0,0);render();ensurePhotos();}
 function vRecv(){
   var o=byId('orders',UI.recvOrder);if(!o){UI.view='project';return vProject();}
@@ -3544,7 +3557,7 @@ function vRecv(){
   }else{
     if(room!==-1)h+='<div class="rcvnav noprint"><button class="btn btn-line" data-act="recvroom" data-v="-1">'+ico('back',18)+'כל החדרים</button>'+
       (room!=='all'?(RCV.undo&&RCV.undo.room===room?'<button class="btn btn-line" data-act="recvundo">ביטול הסימון האחרון</button>':(cnt('')?'<button class="btn btn-accent" data-act="recvbulk">סמן כל מה שנשאר: הגיע ('+cnt('')+')</button>':'<span class="muted">כל החדר סומן ✓</span>')):'')+'</div>';
-    var show=A.filter(function(l){return (f==='all'||(l.status||'')===f)&&(!q||(l.item+' '+(l.room_note||'')+' '+l.room+' '+(l.note||'')).indexOf(q)>=0);});
+    var show=A.filter(function(l){return (f==='all'||(l.status||'')===f)&&(!q||(l.item+' '+(l.sku||'')+' '+(l.room_note||'')+' '+l.room+' '+(l.note||'')).indexOf(q)>=0);});
     var gr=room===-1||room==='all'?rooms:[room],any=false;
     gr.forEach(function(r){var rows=show.filter(function(l){return l.room===r;});if(!rows.length)return;any=true;
       var all=L.filter(function(l){return l.room===r;});
@@ -3552,18 +3565,21 @@ function vRecv(){
         (room===r?'<button class="link" data-act="recvaddline" data-v="'+esc(r)+'">+ שורה בחדר הזה</button>':'')+'</section>';});
     if(!any)h+='<p class="muted noprint">אין שורות להצגה.</p>';
   }
-  h+='<div class="rcvfoot noprint"><button class="btn btn-accent" data-act="recvshare">'+ico('send',20)+'שליחת קישור בוואטסאפ (צפייה בלבד)</button>'+
-    (o.share_token?'<div class="muted rcvshr">יש קישור פעיל. מי שיש לו אותו רואה את הרשימה, בלי לשנות. <button class="link" data-act="recvunshare">ביטול הקישור</button></div>':'')+
+  h+=recvMediaHtml(o);
+  h+=recvSigHtml(o);
+  h+='<div class="rcvfoot noprint"><button class="btn btn-accent" data-act="recvshare">'+ico('send',20)+'שליחה בוואטסאפ (דוח PDF + סרטון)</button>'+
+    (o.share_token?'<div class="muted rcvshr">יש קישור פעיל'+(o.recv_pdf_at?' (דוח '+(o.recv_pdf_kind==='missing'?'חוסרים':'מלא')+' מ-'+esc(new Date(o.recv_pdf_at).toLocaleString('he-IL',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'}))+')':'')+'. שליחה חוזרת מעדכנת את הדוח בקישור. <button class="link" data-act="recvunshare">ביטול הקישור</button></div>':'')+
     '<button class="btn btn-navy" data-act="recvcopy">'+ico('chat',20)+'העתק רשימת חוסרים (לוואטסאפ)</button>'+
-    '<button class="btn btn-line" data-act="recvpdf">'+ico('report',20)+'דוח קבלת סחורה (PDF)</button>'+
-    '<div class="rcvmore"><button class="link" data-act="recvaddroom">+ חדר</button><span class="rcvfile"><button class="link" data-act="recvmoredoc">+ מסמך נוסף (מוסיף שורות)</button> · <button class="link" data-act="recvreimp">החלפת המסמכים וקריאה מחדש</button></span></div></div>';
+    '<div class="grid2"><button class="btn btn-line" data-act="recvpdf">'+ico('report',20)+'דוח מלא (PDF)</button><button class="btn btn-line" data-act="recvpdf" data-v="no">'+ico('report',20)+'חוסרים והערות (PDF)</button></div>'+
+    '<button class="link" data-act="recvcsv" data-v="all" style="justify-self:center">כל הרשימה לאקסל</button>'+
+    '<div class="rcvmore"><button class="link" data-act="recvaddroom">+ חדר</button><span class="rcvfile">'+(recvSrc(o).length&&L.some(function(l){return !l.sku;})?'<button class="link" data-act="recvskus">השלמת מק״טים מהמסמך</button> · ':'')+'<button class="link" data-act="recvmoredoc">+ מסמך נוסף (מוסיף שורות)</button> · <button class="link" data-act="recvreimp">החלפת המסמכים וקריאה מחדש</button></span></div></div>';
   h+=recvPrintHtml(o,p,sup,L,rooms,s);
   return h+'</main>';
 }
 function recvRow(l){
   var st=l.status||'',ph=tPhotos(l);
   var box=function(v,lab,d){return '<button type="button" class="rcvck '+v+'" data-act="recvmark" data-id="'+esc(l.id)+'" data-v="'+v+'" aria-pressed="'+(st===v)+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>'+lab+'</button>';};
-  return '<div class="rcvr" id="rl_'+esc(l.id)+'"><div class="rcvi"><strong>'+esc(l.item)+'</strong><small>'+(l.qty?'<b>'+esc(l.qty)+'</b>':'')+(l.room_note&&l.room_note!==l.room?' · '+esc(l.room_note):'')+'</small></div>'+
+  return '<div class="rcvr" id="rl_'+esc(l.id)+'"><div class="rcvi"><strong>'+esc(l.item)+'</strong><small>'+(l.qty?'<b>'+esc(l.qty)+'</b>':'')+(l.sku?' · מק״ט <bdi class="sku">'+esc(l.sku)+'</bdi>':'')+(l.room_note&&l.room_note!==l.room?' · '+esc(l.room_note):'')+'</small></div>'+
     '<div class="rcvc">'+box('yes','הגיע','M4 13l5 5L20 6')+box('no','לא הגיע','M6 6l12 12M18 6L6 18')+'</div>'+
     '<div class="rcvn"><label class="sr" for="rn_'+esc(l.id)+'">הערה</label><input id="rn_'+esc(l.id)+'" data-rcvnote="'+esc(l.id)+'" value="'+esc(l.note||'')+'" placeholder="הערה (למשל: הגיעו 18 מתוך 22)" maxlength="300">'+
       '<span class="rcvph">'+ph.map(function(x){return '<button type="button" class="rcvt" data-act="photo" data-id="'+esc(x)+'" aria-label="הגדלת תמונה">'+mediaTag(x)+'</button>';}).join('')+
@@ -3576,7 +3592,7 @@ function recvPrintHtml(o,p,sup,L,rooms,s){
   rooms.forEach(function(r){var rows=L.filter(function(l){return l.room===r;});
     h+='<h2>'+esc(r)+'</h2><table class="rt"><thead><tr><th>פריט</th><th class="rd">כמות</th><th class="rd">הגיע</th><th class="rd">לא הגיע</th></tr></thead><tbody>'+rows.map(function(l){
       var ph=tPhotos(l).filter(function(x){return !isVid(x)&&!isPdf(x);}).slice(0,3);
-      return '<tr'+(l.status==='no'?' class="rlate"':'')+'><td>'+esc(l.item)+(l.room_note&&l.room_note!==r?' <span class="rarea">'+esc(l.room_note)+'</span>':'')+(l.note?'<div class="rn">הערה: '+esc(l.note)+'</div>':'')+
+      return '<tr'+(l.status==='no'?' class="rlate"':'')+'><td>'+esc(l.item)+(l.sku?' <span class="rarea">מק״ט '+esc(l.sku)+'</span>':'')+(l.room_note&&l.room_note!==r?' <span class="rarea">'+esc(l.room_note)+'</span>':'')+(l.note?'<div class="rn">הערה: '+esc(l.note)+'</div>':'')+
         (ph.length?'<span class="rtph">'+ph.map(function(x){return '<img class="rtimg rtsm" src="'+purl(x)+'" alt="">';}).join('')+'</span>':'')+'</td><td class="rd">'+esc(l.qty||'')+'</td><td class="rd">'+(l.status==='yes'?'✓':'')+'</td><td class="rd">'+(l.status==='no'?'✗':'')+'</td></tr>';}).join('')+'</tbody></table>';});
   return h+'</div>';
 }
@@ -3615,27 +3631,76 @@ async function recvPhotos(id,files){
   }
   if(await recvSet(id,{photos:list}))toast('התמונות נשמרו ✓');render();
 }
+function recvSrc(o){return Array.isArray(o.source_files)&&o.source_files.length?o.source_files:(o.source_file?[o.source_file]:[]);}
+/* read the stored documents again and fill in only the SKU of existing lines: marks, notes and photos stay */
+async function recvSkus(btn){
+  var o=byId('orders',UI.recvOrder);if(!o)return;var src=recvSrc(o);if(!src.length){toast('לא נשמר מסמך מקורי להזמנה הזאת.');return;}
+  btn.disabled=true;btn.textContent='קורא שוב את המסמך… (עד שתי דקות)';
+  try{
+    var ss=await sb.auth.getSession(),tok=ss&&ss.data&&ss.data.session&&ss.data.session.access_token;
+    var res=await fetch(DELIV_URL,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok},body:JSON.stringify({paths:src})});
+    var j=await res.json().catch(function(){return {};});
+    if(!j.ok||!j.rooms){throw new Error(j.error||('HTTP '+res.status));}
+    var norm=function(t){return String(t||'').replace(/["'״׳`.,()\-\s]+/g,'').toLowerCase();};
+    var got=[];j.rooms.forEach(function(r){r.items.forEach(function(x){if(x.sku)got.push({room:r.name,line:x.line,item:x.item,sku:x.sku,used:false});});});
+    var L=oLines(o.id).filter(function(l){return !l.sku;}),done=0;
+    for(var i=0;i<L.length;i++){var l=L[i],m=null;
+      if(l.line_no&&l.line_no<10000)m=got.filter(function(g){return !g.used&&g.line===l.line_no&&norm(g.item).slice(0,12)===norm(l.item).slice(0,12);})[0]||got.filter(function(g){return !g.used&&g.line===l.line_no;})[0];
+      if(!m)m=got.filter(function(g){return !g.used&&norm(g.item)===norm(l.item)&&g.room===l.room;})[0]||got.filter(function(g){return !g.used&&norm(g.item)===norm(l.item);})[0];
+      if(m){m.used=true;var r=await sb.from('order_lines').update({sku:m.sku}).eq('id',l.id);if(!r.error){l.sku=m.sku;done++;}}}
+    await loadTable('order_lines');
+    toast(done?'נוספו מק״טים ל-'+done+' שורות ✓ (הסימונים נשארו)':(got.length?'לא הצלחתי להתאים מק״טים לשורות.':'לא נמצאו מק״טים במסמך.'));
+  }catch(e){toast('הקריאה נכשלה ('+(e&&e.message||'')+'). נסה שוב.');}
+  btn.disabled=false;render();
+}
 function recvShareUrl(tk){return location.origin+location.pathname.replace(/[^\/]*$/,'')+'recv.html?t='+tk;}
-async function recvShare(){
-  var o=byId('orders',UI.recvOrder);if(!o)return;var tk=o.share_token;
-  var w=window.open('about:blank','_blank');
-  if(!tk){tk=(crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(c){var r=crypto.getRandomValues(new Uint8Array(1))[0]%16;return (c==='x'?r:(r&3|8)).toString(16);}));
-    var r=await sb.from('orders').update({share_token:tk}).eq('id',o.id).select('id');
-    if(r.error||!r.data||!r.data.length){if(w)w.close();toast('לא הצלחתי ליצור קישור. נסה שוב.');return;}
-    o.share_token=tk;loadTable('orders');}
-  var p=byId('projects',o.projectId),s=oSum(o.id);
-  var msg='קבלת סחורה: '+o.item+(p?' · '+p.name:'')+'\n'+s.y+' מתוך '+s.n+' הגיעו'+(s.no?', '+s.no+' לא הגיעו':'')+'\nהרשימה המלאה (צפייה בלבד):\n'+recvShareUrl(tk);
-  var u='https://wa.me/?text='+encodeURIComponent(msg);
-  if(w)w.location.href=u;else location.href=u;
+function recvShare(){
+  var o=byId('orders',UI.recvOrder);if(!o)return;form={e:'_rsh'};
+  var html='<div class="scrim" data-act="closeSheet"></div><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="rsh_h"><h2 id="rsh_h" tabindex="-1">מה לשלוח בוואטסאפ?</h2>'+
+    '<p class="muted" style="margin:0 0 10px">מי שמקבל את הקישור רואה את הדוח כ-PDF'+((o.recv_media||[]).length?' ואת הסרטון של ההזמנה':'')+', בלי להתחבר ובלי לשנות.</p>'+
+    '<div class="stack"><button class="btn btn-navy" data-act="rshgo" data-v="full">'+ico('report',20)+'הדוח המלא</button><button class="btn btn-accent" data-act="rshgo" data-v="missing">'+ico('report',20)+'חוסרים והערות (לבחור שורות)</button></div>'+
+    '<div class="fbtns"><button class="btn btn-line" data-act="closeSheet">ביטול</button></div></div>';
+  $('#layer').innerHTML=html;pushOverlay('sheet');var hh=$('#rsh_h');if(hh)hh.focus();
+}
+async function recvShareGo(kind,w){
+  var o=byId('orders',UI.recvOrder);if(!o){if(w)w.close();return;}
+  toast('מכין את הדוח לשליחה…');
+  try{
+    var R=await recvBuildPdf(kind==='missing');if(!R){if(w)w.close();return;}
+    var pth=AUTH.uid+'/recv-'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.pdf';
+    var u=await sb.storage.from('photos').upload(pth,R.blob,{contentType:'application/pdf'});if(u.error)throw u.error;
+    var tk=o.share_token||(crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(c){var r=crypto.getRandomValues(new Uint8Array(1))[0]%16;return (c==='x'?r:(r&3|8)).toString(16);}));
+    var up={share_token:tk,recv_pdf:pth,recv_pdf_at:new Date().toISOString(),recv_pdf_kind:kind};
+    var r=await sb.from('orders').update(up).eq('id',o.id).select('id');if(r.error||!r.data||!r.data.length)throw r.error||new Error('x');
+    Object.assign(o,up);loadTable('orders');
+    var p=byId('projects',o.projectId),sup=byId('suppliers',o.supplierId),sm=oSum(o.id);
+    var msg=(kind==='missing'?'חוסרים והערות: ':'קבלת סחורה: ')+o.item+(sup?' · '+sup.name:'')+(o.ref?' · '+o.ref:'')+(p?'\n'+p.name:'')+
+      (kind==='missing'?'':'\n'+sm.y+' מתוך '+sm.n+' הגיעו'+(sm.no?', '+sm.no+' לא הגיעו':''))+'\nהדוח'+((o.recv_media||[]).length?' והסרטון':'')+':\n'+recvShareUrl(tk);
+    var wa='https://wa.me/?text='+encodeURIComponent(msg);if(w)w.location.href=wa;else location.href=wa;
+  }catch(e){if(w)w.close();toast('לא הצלחתי להכין את הקישור. נסה שוב.');}
 }
 async function recvUnshare(){
   var o=byId('orders',UI.recvOrder);if(!o||!confirm('לבטל את הקישור? מי שקיבל אותו לא יוכל לראות יותר.'))return;
   var r=await sb.from('orders').update({share_token:null}).eq('id',o.id);if(r.error){toast('לא בוטל. נסה שוב.');return;}
   o.share_token=null;await loadTable('orders');toast('הקישור בוטל ✓');
 }
+function recvCsv(onlyMissing){
+  var o=byId('orders',UI.recvOrder);if(!o)return;var sup=byId('suppliers',o.supplierId),p=byId('projects',o.projectId);
+  var L=oLines(o.id).filter(function(l){return !onlyMissing||l.status==='no';});
+  if(!L.length){toast(onlyMissing?'אין פריטים שסומנו "לא הגיע".':'אין שורות.');return;}
+  var head=['פריט','מק״ט','כמות','חדר','מיקום','מצב','הערה'];
+  var st=function(v){return v==='yes'?'הגיע':v==='no'?'לא הגיע':'לא נבדק';};
+  var q=function(v){v=String(v==null?'':v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
+  var rows=[[(onlyMissing?'חוסרים: ':'קבלת סחורה: ')+o.item+(sup?' · '+sup.name:'')+(o.ref?' · '+o.ref:'')+(p?' · '+p.name:'')],[],head].concat(L.map(function(l){return [l.item,l.sku||'',l.qty||'',l.room,l.room_note||'',st(l.status),l.note||''];}));
+  var csv='\ufeff'+rows.map(function(r){return r.map(q).join(',');}).join('\r\n');
+  var name=(onlyMissing?'חוסרים':'קבלת סחורה')+' - '+String(o.item||'').replace(/[\\\/:*?"<>|]/g,' ').slice(0,50)+' - '+todayStr()+'.csv';
+  var blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),file=null;try{file=new File([blob],name,{type:'text/csv'});}catch(e){}
+  if(file&&navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:name}).catch(function(){});return;}
+  var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},3000);
+}
 function recvCopy(){
   var o=byId('orders',UI.recvOrder),L=oLines(o.id),sup=byId('suppliers',o.supplierId),p=byId('projects',o.projectId);
-  var line=function(l){return '- '+l.item+(l.qty?' | '+l.qty:'')+' | '+(l.room_note||l.room)+(l.note?' | הערה: '+l.note:'');};
+  var line=function(l){return '- '+l.item+(l.sku?' | מק״ט '+l.sku:'')+(l.qty?' | כמות: '+l.qty:'')+' | '+(l.room_note||l.room)+(l.note?' | הערה: '+l.note:'');};
   var no=L.filter(function(l){return l.status==='no';}),nt=L.filter(function(l){return l.status!=='no'&&l.note;}),un=L.filter(function(l){return !l.status;});
   var t='חוסרים בהזמנה: '+o.item+(sup?' ('+sup.name+')':'')+(o.ref?' '+o.ref:'')+(p?'\nפרויקט: '+p.name:'')+'\n\n'+(no.length?'לא הגיע:\n'+no.map(line).join('\n'):'לא סומנו פריטים שלא הגיעו.');
   if(nt.length)t+='\n\nהערות על פריטים אחרים:\n'+nt.map(line).join('\n');
@@ -3663,7 +3728,7 @@ async function recvImport(files,append){if(files&&!files.length&&files.size!=nul
     var j=await res.json().catch(function(){return {};});
     if(!j.ok||!j.rooms||!j.rooms.length){var code=!res.ok?('HTTP '+res.status):(j.error||'no_lines'),det=String(j.detail||'').slice(0,160);
       say(j.error==='no_ai'?'קריאת מסמכים לא מופעלת בשרת (חסר מפתח).':j.ok?'לא נמצאו שורות במסמך. נסה PDF ברור יותר, או הוסף ידנית.':'לא הצלחתי לקרוא את המסמך. קוד: '+code+(det?' · '+det:'')+'. שלח צילום מסך של ההודעה הזאת.');return;}
-    RCV.pending={path:paths[0],data:j,append:!!append};say('');recvPreview();
+    RCV.pending={path:paths[0],paths:paths,data:j,append:!!append};say('');recvPreview();
   }catch(err){say('ההעלאה נכשלה: '+(err&&err.message||'')+'. נסה שוב.');}
 }
 function recvPreview(){
@@ -3672,7 +3737,7 @@ function recvPreview(){
   var html='<div class="scrim" data-act="closeSheet"></div><form class="sheet" role="dialog" aria-modal="true" aria-labelledby="rp_h" onsubmit="return false"><h2 id="rp_h" tabindex="-1">נמצאו '+n+' שורות ב-'+j.rooms.length+' חדרים</h2>'+
     '<p class="muted" style="margin:0 0 8px">'+esc([j.supplier,j.ref,j.pages?('נקראו '+j.pages+' עמודים'):''].filter(Boolean).join(' · '))+'</p>'+
     (j.missed&&j.missed.length?'<p class="ferr" style="margin:0 0 8px">לא הצלחתי לקרוא את עמודים '+esc(j.missed.join(', '))+'. אפשר לשמור ולהוסיף אותם ידנית, או לנסות שוב.</p>':'')+
-    '<div class="stack">'+j.rooms.map(function(r){return '<details class="card rpv"><summary><b>'+esc(r.name)+'</b> · '+r.items.length+' שורות</summary><ul>'+r.items.map(function(x){return '<li>'+esc(x.item)+(x.qty?' · <b>'+esc(x.qty)+'</b>':'')+(x.note?' <span class="muted">('+esc(x.note)+')</span>':'')+'</li>';}).join('')+'</ul></details>';}).join('')+'</div>'+
+    '<div class="stack">'+j.rooms.map(function(r){return '<details class="card rpv"><summary><b>'+esc(r.name)+'</b> · '+r.items.length+' שורות</summary><ul>'+r.items.map(function(x){return '<li>'+esc(x.item)+(x.sku?' · מק״ט <bdi>'+esc(x.sku)+'</bdi>':'')+(x.qty?' · <b>'+esc(x.qty)+'</b>':'')+(x.note?' <span class="muted">('+esc(x.note)+')</span>':'')+'</li>';}).join('')+'</ul></details>';}).join('')+'</div>'+
     '<p class="muted" style="margin:10px 0 0">בדוק בקצרה שהחדרים נכונים. אפשר לתקן ולהוסיף שורות אחר כך.</p><p class="ferr" id="ferr" role="alert"></p>'+
     '<div class="fbtns"><button class="btn btn-navy" type="button" id="fsave" data-act="recvsave">שמור '+n+' שורות</button><button class="btn btn-line" type="button" data-act="closeSheet">ביטול</button></div></form>';
   $('#layer').innerHTML=html;pushOverlay('sheet');var hh=$('#rp_h');if(hh)hh.focus();
@@ -3681,9 +3746,10 @@ async function recvSave(){
   var pd=RCV.pending,o=byId('orders',UI.recvOrder);if(!pd||!o)return;var b=$('#fsave');if(b){b.disabled=true;b.textContent='שומר…';}
   var base=pd.append?oLines(o.id).length:0;
   if(!pd.append&&oLines(o.id).length){var d=await sb.from('order_lines').delete().eq('order_id',o.id);if(d.error){ferr('לא נמחקו השורות הקודמות. נסה שוב.');if(b)b.disabled=false;return;}}
-  var rows=[],k=base;pd.data.rooms.forEach(function(r){r.items.forEach(function(x){rows.push({order_id:o.id,project_id:o.projectId,room:r.name,line_no:x.line,item:x.item,qty:x.qty||null,room_note:x.note||null,sort:k++});});});
+  var rows=[],k=base;pd.data.rooms.forEach(function(r){r.items.forEach(function(x){rows.push({order_id:o.id,project_id:o.projectId,room:r.name,line_no:x.line,item:x.item,sku:x.sku||null,qty:x.qty||null,room_note:x.note||null,sort:k++});});});
   for(var i=0;i<rows.length;i+=200){var r=await sb.from('order_lines').insert(rows.slice(i,i+200));if(r.error){ferr('לא נשמר: '+(r.error.message||'')+'. נסה שוב.');if(b)b.disabled=false;return;}}
-  var up=pd.append?{}:{source_file:pd.path};if(pd.data.ref&&!o.ref)up.ref=pd.data.ref;if(o.status==='לא הוזמן')up.status='הוזמן';
+  var prevF=Array.isArray(o.source_files)&&o.source_files.length?o.source_files:(o.source_file?[o.source_file]:[]);
+  var up=pd.append?{source_files:prevF.concat(pd.paths||[pd.path])}:{source_file:pd.path,source_files:pd.paths||[pd.path]};if(pd.data.ref&&!o.ref)up.ref=pd.data.ref;if(o.status==='לא הוזמן')up.status='הוזמן';
   await sb.from('orders').update(up).eq('id',o.id);
   RCV.pending=null;closeSheet();await Promise.all([loadTable('order_lines'),loadTable('orders')]);toast('נשמרו '+rows.length+' שורות ✓');
 }
@@ -3695,13 +3761,14 @@ async function recvAddRoom(){
 }
 async function recvAddLine(room){
   var o=byId('orders',UI.recvOrder);if(!o)return;var it=(prompt('מה אמור להגיע?')||'').trim();if(!it)return;var q=(prompt('כמות (לא חובה):')||'').trim();
-  var x=await sb.from('order_lines').insert({order_id:o.id,project_id:o.projectId,room:room,item:it,qty:q||null,sort:oLines(o.id).length});
+  var sk=(prompt('מק״ט (לא חובה):')||'').trim();
+  var x=await sb.from('order_lines').insert({order_id:o.id,project_id:o.projectId,room:room,item:it,sku:sk||null,qty:q||null,sort:oLines(o.id).length});
   if(x.error){toast('לא נשמר.');return;}await loadTable('order_lines');
 }
 /* v74: goods receipt as a real PDF file (each A4 page drawn on a canvas, so Hebrew always comes out right) */
 function rpLoadImg(u){return new Promise(function(res){if(!u||u===BLANK){res(null);return;}var i=new Image();i.crossOrigin='anonymous';var t=setTimeout(function(){res(null);},20000);
   i.onload=function(){clearTimeout(t);try{var c=document.createElement('canvas');c.width=c.height=1;c.getContext('2d').drawImage(i,0,0,1,1);c.getContext('2d').getImageData(0,0,1,1);res(i);}catch(e){res(null);}};i.onerror=function(){clearTimeout(t);res(null);};i.src=u;});}
-function rpPages(o,p,sup,L,rooms,pics,logo){
+function rpPages(o,p,sup,L,rooms,pics,logo,sig,ALL){var MISS=!!ALL;
   var W=1240,H=1754,M=64,out=[],c,x,y,NAVY='#384E69',ORANGE='#F7941D',INK='#1F2A38',DIM='#5d6878',YES='#1f5fc8',NO='#c4261d';
   var F='Rubik,"Segoe UI",Arial,sans-serif';
   var css=function(s,w){x.font=(w||400)+' '+s+'px '+F;};
@@ -3710,30 +3777,31 @@ function rpPages(o,p,sup,L,rooms,pics,logo){
   var page=function(first){c=document.createElement('canvas');c.width=W;c.height=H;x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);x.direction='rtl';x.textBaseline='alphabetic';out.push(c);
     if(first){x.fillStyle=NAVY;x.fillRect(0,0,W,250);x.fillStyle=ORANGE;x.fillRect(0,250,W,8);
       if(logo){var lh=120,lw=logo.naturalWidth/logo.naturalHeight*lh;x.drawImage(logo,M,64,lw,lh);}
-      css(22,500);T('פדר בניה · לבנות בראש שקט',W-M,78,'#e6ebf2');css(48,800);T('קבלת סחורה',W-M,138,'#fff');
+      css(22,500);T('פדר בניה · לבנות בראש שקט',W-M,78,'#e6ebf2');css(48,800);T(MISS?'דוח חוסרים והערות':'קבלת סחורה',W-M,138,'#fff');
       css(28,600);T(o.item||'',W-M,186,'#fff');css(21);T([p&&p.name,sup&&sup.name,o.ref].filter(Boolean).join(' · '),W-M,226,'#d6dde8');y=300;}
-    else{x.fillStyle=NAVY;x.fillRect(0,0,W,70);css(22,700);T('קבלת סחורה · '+(o.item||''),W-M,46,'#fff');css(18);T(p?p.name:'',M,46,'#d6dde8','left');y=110;}};
+    else{x.fillStyle=NAVY;x.fillRect(0,0,W,70);css(22,700);T((MISS?'חוסרים והערות · ':'קבלת סחורה · ')+(o.item||''),W-M,46,'#fff');css(18);T(p?p.name:'',M,46,'#d6dde8','left');y=110;}};
   var head=function(g,more){x.fillStyle='#EFEAE2';x.fillRect(M,y,W-2*M,48);x.fillStyle=ORANGE;x.fillRect(W-M-6,y,6,48);css(25,800);T(g+(more?' (המשך)':''),W-M-20,y+33);
     css(17,700);T('כמות',430,y+31,DIM,'center');T('הגיע',270,y+31,DIM,'center');T('לא הגיע',150,y+31,DIM,'center');y+=48;};
   var tick=function(X,Y,on,no){x.lineWidth=2;x.strokeStyle='#8b94a3';x.strokeRect(X-14,Y-14,28,28);if(!on)return;x.fillStyle=no?NO:YES;x.fillRect(X-15,Y-15,30,30);x.strokeStyle='#fff';x.lineWidth=4;x.beginPath();
     if(no){x.moveTo(X-7,Y-7);x.lineTo(X+7,Y+7);x.moveTo(X+7,Y-7);x.lineTo(X-7,Y+7);}else{x.moveTo(X-8,Y);x.lineTo(X-2,Y+7);x.lineTo(X+8,Y-7);}x.stroke();};
   page(true);
-  var n=function(v){return L.filter(function(l){return (l.status||'')===v;}).length;},yN=n('yes'),nN=n('no'),uN=n(''),tot=L.length;
+  var SL=ALL||L,n=function(v){return SL.filter(function(l){return (l.status||'')===v;}).length;},yN=n('yes'),nN=n('no'),uN=n(''),tot=SL.length;
   // summary boxes
   css(20);T('תאריך הדוח: '+new Date().toLocaleDateString('he-IL')+' · שעה '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}),W-M,y,DIM);y+=24;
   var bw=(W-2*M-36)/4,bx=W-M,stats=[['סה״כ שורות',tot,INK],['הגיעו',yN,YES],['לא הגיעו',nN,NO],['לא נבדקו',uN,DIM]];
   stats.forEach(function(sv){x.fillStyle='#F6F3EE';x.fillRect(bx-bw,y,bw,96);css(44,800);T(String(sv[1]),bx-bw/2,y+56,sv[2],'center');css(19,600);T(sv[0],bx-bw/2,y+84,DIM,'center');bx-=bw+12;});
   y+=96+18;
   var pw=W-2*M;x.fillStyle='#e7e2d9';x.fillRect(M,y,pw,14);if(tot){x.fillStyle=YES;x.fillRect(W-M-pw*yN/tot,y,pw*yN/tot,14);x.fillStyle=NO;x.fillRect(W-M-pw*(yN+nN)/tot,y,pw*nN/tot,14);}y+=44;
-  if(nN){css(24,800);T('חסרים ('+nN+')',W-M,y,NO);y+=12;css(20);L.filter(function(l){return l.status==='no';}).forEach(function(l){var t='• '+l.item+(l.qty?' · '+l.qty:'')+' · '+l.room+(l.note?' · '+l.note:'');wrap(t,W-2*M).forEach(function(k){y+=28;if(y>H-120){page();}T(k,W-M,y);});});y+=40;}
+  if(MISS){var mN=L.filter(function(l){return l.status==='no';}).length,rN=L.length-mN;css(22,600);T((mN?mN+' פריטים לא הגיעו':'')+(mN&&rN?' · ':'')+(rN?rN+' פריטים עם הערה (למשל שבור / חסר חלק)':'')+'. לפי חדר, להעביר לספק.',W-M,y,NO);y+=20;}
+  if(nN&&!MISS){css(24,800);T('חסרים ('+nN+')',W-M,y,NO);y+=12;css(20);L.filter(function(l){return l.status==='no';}).forEach(function(l){var t='• '+l.item+(l.sku?' · מק״ט '+l.sku:'')+(l.qty?' · כמות '+l.qty:'')+' · '+l.room+(l.note?' · '+l.note:'');wrap(t,W-2*M).forEach(function(k){y+=28;if(y>H-120){page();}T(k,W-M,y);});});y+=40;}
   rooms.forEach(function(g){var a=L.filter(function(l){return l.room===g;});
     if(y+140>H-90)page();head(g);
     a.forEach(function(l){var m=l.status||'',mine=pics.filter(function(z){return z.id===l.id&&z.img;});
       css(21,600);var ls=wrap(l.item,640);css(17);
-      var sub=[];if(l.room_note&&l.room_note!==g)sub.push(l.room_note);var nt=l.note?wrap('הערה: '+l.note,640):[];
+      var sub=[];if(l.sku)sub.push('מק״ט '+l.sku);if(l.room_note&&l.room_note!==g)sub.push(l.room_note);var nt=l.note?wrap('הערה: '+l.note,640):[];
       var h=ls.length*28+sub.length*23+nt.length*23+18;
       if(y+h+(mine.length?190:0)>H-90){page();head(g,1);}
-      if(m==='no'){x.fillStyle='#FDF1EE';x.fillRect(M,y,W-2*M,h+(mine.length?180:0));}
+      if(m==='no'){x.fillStyle='#FDF1EE';x.fillRect(M,y,W-2*M,h+(mine.length?180:0));}else if(l.note&&MISS){x.fillStyle='#FFF6E5';x.fillRect(M,y,W-2*M,h+(mine.length?180:0));}
       var Y=y+30;css(21,600);ls.forEach(function(k){T(k,W-M-20,Y);Y+=28;});
       css(17);sub.forEach(function(k){T(k,W-M-20,Y-4,DIM);Y+=23;});nt.forEach(function(k){T(k,W-M-20,Y-4,NO);Y+=23;});
       css(21,700);T(l.qty||'',430,y+h/2+8,INK,'center');tick(270,y+h/2,m==='yes');tick(150,y+h/2,m==='no',1);
@@ -3742,7 +3810,12 @@ function rpPages(o,p,sup,L,rooms,pics,logo){
       x.fillStyle='#e4ded3';x.fillRect(M,y,W-2*M,1);});
     y+=26;});
   // signature
-  if(y+150>H-90)page();y+=40;css(20,600);T('נבדק על ידי: ____________________',W-M,y);T('חתימה: ____________________',W/2-20,y);y+=40;css(17);T('הדוח הופק מאפליקציית פדר בניה',W-M,y,DIM);
+  if(y+230>H-90)page();y+=40;
+  if(o.recv_signed_by){css(22,700);T('נבדק על ידי: '+o.recv_signed_by,W-M,y);css(19);T(new Date(o.recv_signed_at).toLocaleString('he-IL',{day:'numeric',month:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit'}),W-M,y+32,DIM);
+    css(20,600);T('חתימה:',W/2+40,y);if(sig){var sk=Math.min(380/sig.naturalWidth,150/sig.naturalHeight);x.drawImage(sig,W/2+20-sig.naturalWidth*sk,y+10,sig.naturalWidth*sk,sig.naturalHeight*sk);}
+    x.fillStyle='#c9c2b6';x.fillRect(M,y+170,W/2-M-20,1);y+=200;}
+  else{css(20,600);T('נבדק על ידי: ____________________',W-M,y);T('חתימה: ____________________',W/2-20,y);y+=40;}
+  css(17);T('הדוח הופק מאפליקציית פדר בניה',W-M,y,DIM);
   out.forEach(function(k,i){x=k.getContext('2d');css(16);x.fillStyle=DIM;x.textAlign='center';x.fillText('עמוד '+(i+1)+' מתוך '+out.length,W/2,H-36);x.textAlign='right';x.fillText('פדר בניה',W-M,H-36);});
   return out;
 }
@@ -3759,24 +3832,117 @@ function rpMakePdf(cs){
   var at=len,N=off.length;add('xref\n0 '+N+'\n0000000000 65535 f \n'+off.slice(1).map(function(o){return String(o).padStart(10,'0')+' 00000 n \n';}).join('')+'trailer\n<</Size '+N+'/Root 1 0 R>>\nstartxref\n'+at+'\n%%EOF');
   return new Blob(parts,{type:'application/pdf'});
 }
-async function recvPdf(btn){
+function recvMissPick(){
+  setTimeout(function(){var sc=document.querySelector('#layer .scrim');if(sc)sc.addEventListener('click',function(){RCV.missShare=false;});},0);
+  var o=byId('orders',UI.recvOrder);if(!o)return;
+  var C=oLines(o.id).filter(function(l){return l.status==='no'||(l.note&&l.note.trim());});
+  if(!C.length){toast('אין פריטים שלא הגיעו או עם הערה.');return;}
+  var prev=RCV.missFor===o.id&&RCV.missIds?RCV.missIds:null;RCV.missFor=o.id;
+  form={e:'_rmp'};
+  var html='<div class="scrim" data-act="closeSheet"></div><form class="sheet" role="dialog" aria-modal="true" aria-labelledby="rmp_h" onsubmit="return false"><h2 id="rmp_h" tabindex="-1">מה ייכנס לדוח החוסרים?</h2>'+
+    '<p class="muted" style="margin:0 0 8px">מורידים סימון משורה שלא שייכת לספק (למשל הערה פנימית).</p>'+
+    '<div style="display:flex;gap:14px;margin-bottom:6px"><button type="button" class="link" data-act="rmpall" data-v="1">סמן הכל</button><button type="button" class="link" data-act="rmpall" data-v="0">נקה הכל</button></div>'+
+    '<div class="rmplist">'+oRooms(o.id).map(function(r){var a=C.filter(function(l){return l.room===r;});if(!a.length)return '';
+      return '<div class="rmproom">'+esc(r)+'</div>'+a.map(function(l){var on=prev?prev.indexOf(l.id)>=0:true;
+        return '<label class="chk rmp"><input type="checkbox" data-rmp="'+esc(l.id)+'"'+(on?' checked':'')+'><span><b>'+esc(l.item)+'</b>'+(l.qty?' · '+esc(l.qty):'')+
+          '<br><span class="'+(l.status==='no'?'rno':'muted')+'">'+(l.status==='no'?'לא הגיע':'הגיע')+(l.note?' · הערה: '+esc(l.note):'')+'</span></span></label>';}).join('');}).join('')+'</div>'+
+    '<p class="ferr" id="ferr" role="alert"></p><div class="fbtns"><button class="btn btn-navy" type="button" data-act="rmpgo">'+ico('report',20)+(RCV.missShare?'צור ושלח בוואטסאפ':'צור דוח חוסרים')+'</button><button class="btn btn-line" type="button" data-act="closeSheet">ביטול</button></div></form>';
+  $('#layer').innerHTML=html;pushOverlay('sheet');var hh=$('#rmp_h');if(hh)hh.focus();
+}
+async function recvBuildPdf(onlyMissing){
   var o=byId('orders',UI.recvOrder);if(!o)return;var p=byId('projects',o.projectId),sup=byId('suppliers',o.supplierId),L=oLines(o.id),rooms=oRooms(o.id);
-  var bt=btn&&btn.innerHTML;if(btn){btn.disabled=true;btn.textContent='מכין את הדוח…';}
-  try{
+  var ALL=L;if(onlyMissing){L=L.filter(function(l){return RCV.missIds?RCV.missIds.indexOf(l.id)>=0:(l.status==='no'||(l.note&&l.note.trim()));});if(!L.length){toast('אין פריטים שלא הגיעו או עם הערה.');return null;}rooms=rooms.filter(function(r){return L.some(function(l){return l.room===r;});});}
+  {
     await ensurePhotos();
     var jobs=[];L.forEach(function(l){tPhotos(l).filter(function(ph){return !isVid(ph)&&!isPdf(ph);}).slice(0,4).forEach(function(ph){jobs.push({id:l.id,u:purl(ph)});});});
     var pics=await Promise.all(jobs.map(function(j){return rpLoadImg(j.u).then(function(im){return {id:j.id,img:im};});}));
     var logo=await rpLoadImg('icons/logo-greige.svg');
+    if(o.recv_signature&&!PHOTO[o.recv_signature]){var ss2=await sb.storage.from('photos').createSignedUrl(o.recv_signature,3600);if(ss2.data)PHOTO[o.recv_signature]=ss2.data.signedUrl;}
+    var sig=o.recv_signature?await rpLoadImg(purl(o.recv_signature)):null;
     var lost=pics.filter(function(z){return !z.img;}).length;
-    var blob=rpMakePdf(rpPages(o,p,sup,L,rooms,pics,logo));
-    var name='קבלת סחורה - '+String(o.item||'הזמנה').replace(/[\\\/:*?"<>|]/g,' ').slice(0,60)+' - '+todayStr()+'.pdf';
-    var file=null;try{file=new File([blob],name,{type:'application/pdf'});}catch(e){}
+    var blob=rpMakePdf(rpPages(o,p,sup,L,rooms,pics,logo,sig,onlyMissing?ALL:null));
+    var name=(onlyMissing?'חוסרים והערות - ':'קבלת סחורה - ')+String(o.item||'הזמנה').replace(/[\\\/:*?"<>|]/g,' ').slice(0,60)+' - '+todayStr()+'.pdf';
+    return {blob:blob,name:name,lost:lost};
+  }
+}
+async function recvPdf(btn,onlyMissing){
+  var bt=btn&&btn.innerHTML;if(btn){btn.disabled=true;btn.textContent='מכין את הדוח…';}
+  try{
+    var R=await recvBuildPdf(onlyMissing);if(!R){if(btn){btn.disabled=false;btn.innerHTML=bt;}return;}
+    var file=null;try{file=new File([R.blob],R.name,{type:'application/pdf'});}catch(e){}
     var shared=false;
-    if(file&&navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:name});shared=true;}catch(e){if(e&&e.name==='AbortError')shared=true;}}
-    if(!shared){var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},4000);}
-    toast(lost?'הדוח מוכן, בלי '+lost+' תמונות שלא נטענו':'הדוח מוכן ✓');
+    if(file&&navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:R.name});shared=true;}catch(e){if(e&&e.name==='AbortError')shared=true;}}
+    if(!shared){var a=document.createElement('a');a.href=URL.createObjectURL(R.blob);a.download=R.name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},4000);}
+    toast(R.lost?'הדוח מוכן, בלי '+R.lost+' תמונות שלא נטענו':'הדוח מוכן ✓');
   }catch(e){toast('הדוח לא נוצר. נסה שוב.');}
   if(btn){btn.disabled=false;btn.innerHTML=bt;}
+}
+/* v80: signature of whoever checked the delivery */
+function recvMediaHtml(o){
+  var M=Array.isArray(o.recv_media)?o.recv_media:[];
+  return '<div class="card rcvmedia noprint"><b>סרטון / תמונות כלליים של ההזמנה</b><div class="muted" style="font-size:14px;margin:2px 0 8px">למשל סרטון של כל המשלוח כשהגיע. לא נכנס ל-PDF.</div>'+
+    '<div class="rcvph">'+M.map(function(x,i){return '<span class="rmi"><button type="button" class="rcvt big" data-act="photo" data-id="'+esc(x)+'" aria-label="פתיחה">'+mediaTag(x)+(isVid(x)?'<span class="playb" aria-hidden="true">▶</span>':'')+'</button><button type="button" class="tpx" data-act="rmedrm" data-i="'+i+'" aria-label="הסרה">✕</button></span>';}).join('')+
+    '<span class="filebtn rcvadd big" aria-label="צילום סרטון">'+ico('camera',22)+'<input type="file" accept="video/*,image/*" capture="environment" class="rmedin" aria-label="צילום סרטון או תמונה"></span>'+
+    '<span class="filebtn rcvadd big" aria-label="מהגלריה">'+ico('image',22)+'<input type="file" accept="video/*,image/*" multiple class="rmedin" aria-label="סרטון או תמונה מהגלריה"></span></div></div>';
+}
+async function recvMediaAdd(files){
+  var o=byId('orders',UI.recvOrder);if(!o||!files.length)return;var M=(Array.isArray(o.recv_media)?o.recv_media:[]).slice();
+  for(var i=0;i<files.length;i++){var f=files[i],v=/^video\//.test(f.type);
+    if(v&&f.size>200*1024*1024){toast('סרטון גדול מ-200MB לא יעלה. צלם קצר יותר.');continue;}
+    toast((v?'מעלה סרטון':'מעלה תמונה')+(files.length>1?' '+(i+1)+' מתוך '+files.length:'')+'…');
+    try{var ext=((f.name||'').match(/\.([A-Za-z0-9]{2,4})$/)||[])[1]||(v?'mp4':'jpg');var b=v?f:await shrink(f),pth=AUTH.uid+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.'+(v?ext.toLowerCase():'jpg');
+      var u=await sb.storage.from('photos').upload(pth,b,{contentType:v?(f.type||'video/mp4'):'image/jpeg'});if(u.error)throw u.error;
+      var su=await sb.storage.from('photos').createSignedUrl(pth,21600);if(su.data)PHOTO[pth]=su.data.signedUrl;M.push(pth);}
+    catch(e){toast('ההעלאה נכשלה: '+(e&&e.message||'')+'. נסה שוב.');}
+  }
+  var r=await sb.from('orders').update({recv_media:M}).eq('id',o.id).select('id');if(r.error||!r.data||!r.data.length){toast('לא נשמר. נסה שוב.');return;}
+  o.recv_media=M;await loadTable('orders');toast('נשמר ✓');
+}
+function recvSigHtml(o){
+  if(o.recv_signature&&o.recv_signed_by){
+    return '<div class="card rcvsig noprint"><b>נבדק ונחתם</b><div class="sigrow">'+(PHOTO[o.recv_signature]?'<img src="'+esc(PHOTO[o.recv_signature])+'" alt="חתימה" class="sigimg">':'')+
+      '<div><div><b>'+esc(o.recv_signed_by)+'</b></div><div class="muted">'+esc(new Date(o.recv_signed_at).toLocaleString('he-IL',{day:'numeric',month:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit'}))+'</div></div></div>'+
+      '<button class="link" data-act="sigclear">חתימה מחדש</button></div>';
+  }
+  return '<div class="card rcvsig noprint"><b>חתימת מי שבדק</b><div class="fld" style="margin:8px 0"><label for="sig_n">שם</label><input id="sig_n" value="'+esc(AUTH.name||'')+'" maxlength="60" autocomplete="name"></div>'+
+    '<div class="sigpad"><canvas id="sigc" aria-label="מקום לחתימה. חותמים עם האצבע" role="img"></canvas><span class="sighint">חותמים כאן עם האצבע</span></div>'+
+    '<div class="grid2" style="margin-top:8px"><button class="btn btn-line" data-act="sigerase">מחיקה</button><button class="btn btn-navy" data-act="sigsave">'+ico('check',20)+'שמור חתימה</button></div></div>';
+}
+var SIG={dirty:false};
+function sigInit(){
+  var c=$('#sigc');if(!c||c.dataset.ok)return;c.dataset.ok='1';
+  var r=c.getBoundingClientRect(),dpr=window.devicePixelRatio||1;c.width=Math.round(r.width*dpr);c.height=Math.round(r.height*dpr);
+  var x=c.getContext('2d');x.scale(dpr,dpr);x.lineWidth=2.6;x.lineCap='round';x.lineJoin='round';x.strokeStyle='#1F2A38';
+  if(SIG.oid!==UI.recvOrder){SIG={oid:UI.recvOrder,dirty:false,data:null,name:null};}
+  if(SIG.name!=null&&$('#sig_n'))$('#sig_n').value=SIG.name;
+  if(SIG.data){var im=new Image();im.onload=function(){x.drawImage(im,0,0,r.width,r.height);};im.src=SIG.data;var hh=c.parentNode.querySelector('.sighint');if(hh)hh.hidden=true;}
+  var nm=$('#sig_n');if(nm)nm.addEventListener('input',function(){SIG.name=nm.value;});
+  var down=false,last=null;
+  var pt=function(e){var b=c.getBoundingClientRect();return {x:e.clientX-b.left,y:e.clientY-b.top};};
+  c.addEventListener('pointerdown',function(e){e.preventDefault();down=true;last=pt(e);c.setPointerCapture(e.pointerId);var h=c.parentNode.querySelector('.sighint');if(h)h.hidden=true;});
+  c.addEventListener('pointermove',function(e){if(!down)return;e.preventDefault();var p=pt(e);x.beginPath();x.moveTo(last.x,last.y);x.lineTo(p.x,p.y);x.stroke();last=p;SIG.dirty=true;});
+  var up=function(){if(down&&SIG.dirty)SIG.data=c.toDataURL('image/png');down=false;};c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
+}
+function sigErase(){var c=$('#sigc');if(!c)return;c.getContext('2d').clearRect(0,0,c.width,c.height);SIG.dirty=false;SIG.data=null;var h=c.parentNode.querySelector('.sighint');if(h)h.hidden=false;}
+async function sigSave(btn){
+  var o=byId('orders',UI.recvOrder),c=$('#sigc'),n=(($('#sig_n')||{}).value||'').trim();if(!o||!c)return;
+  if(!n){toast('כתוב את שם מי שבדק.');$('#sig_n').focus();return;}
+  if(!SIG.dirty){toast('חתום קודם במסגרת.');return;}
+  btn.disabled=true;btn.textContent='שומר…';
+  try{
+    var blob=await new Promise(function(res){c.toBlob(res,'image/png');});
+    var pth=AUTH.uid+'/sig-'+Date.now()+'-'+Math.random().toString(36).slice(2,6)+'.png';
+    var u=await sb.storage.from('photos').upload(pth,blob,{contentType:'image/png'});if(u.error)throw u.error;
+    var su=await sb.storage.from('photos').createSignedUrl(pth,21600);if(su.data)PHOTO[pth]=su.data.signedUrl;
+    var r=await sb.from('orders').update({recv_signature:pth,recv_signed_by:n,recv_signed_at:new Date().toISOString()}).eq('id',o.id).select('id');
+    if(r.error||!r.data||!r.data.length)throw r.error||new Error('x');
+    SIG={oid:null,dirty:false,data:null,name:null};await loadTable('orders');toast('החתימה נשמרה ✓');
+  }catch(e){btn.disabled=false;btn.innerHTML=ico('check',20)+'שמור חתימה';toast('החתימה לא נשמרה. נסה שוב.');}
+}
+async function sigClear(){
+  var o=byId('orders',UI.recvOrder);if(!o||!confirm('למחוק את החתימה ולחתום מחדש?'))return;
+  var r=await sb.from('orders').update({recv_signature:null,recv_signed_by:null,recv_signed_at:null}).eq('id',o.id);if(r.error){toast('לא נמחקה.');return;}
+  await loadTable('orders');
 }
 render();
 if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}
