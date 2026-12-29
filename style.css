@@ -890,3 +890,24 @@ html,body{overflow-x:clip}
 .rcvt.big{width:96px;height:96px;position:relative}
 .rcvadd.big{width:64px;height:64px}
 .playb{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:28px;text-shadow:0 1px 6px rgba(0,0,0,.6);pointer-events:none}
+.smore{margin:6px 0 12px;border:1px solid var(--line,#dde3ea);border-radius:12px;padding:0 12px}
+.smore>summary{cursor:pointer;font-weight:700;padding:12px 0;list-style:none}
+.smore>summary::before{content:'＋ '}.smore[open]>summary::before{content:'－ '}
+.smore[open]{padding-bottom:10px}
+.ckl{display:flex;flex-direction:column;gap:6px}
+.ckr{display:flex;align-items:center;gap:8px}.ckr>span{flex:1;min-width:0}
+.ckb{min-width:92px;min-height:40px;border-radius:10px;border:1px solid #c9d2dc;background:#fff;font:inherit;font-weight:700;cursor:pointer}
+.ckb.ck0{color:#5a6b7d}.ckb.ck1{background:#fff4d6;border-color:#e6b84a;color:#7a5300}.ckb.ck2{background:#dff3e6;border-color:#3aa266;color:#17643a}
+.ckx{min-width:36px;min-height:40px;border:0;background:none;color:#8a97a5;cursor:pointer;font-size:16px}
+.ckadd{display:flex;gap:8px}.ckadd input{flex:1}
+.sblk{border-inline-start:4px solid #d64545;padding-inline-start:10px;margin-bottom:12px}
+.sblkm{display:block;color:#c62828;font-style:normal;font-weight:700;font-size:13px;margin-top:2px}
+.hchips{display:flex;gap:8px;margin:12px 0}
+.hchip{flex:1;min-height:48px;border:0;border-radius:14px;background:var(--surface,#fff);color:var(--navy,#1F2A38);font:inherit;font-size:16px;font-weight:700;text-align:start;padding:10px 14px;cursor:pointer}
+.hchip.warn{background:#FDE8E4;color:#A3261B}
+.hprj{display:flex;flex-direction:column}
+.hpr{display:flex;flex-direction:column;gap:6px;padding:12px 0;border:0;border-bottom:1px solid var(--line,#ECE8E1);background:none;font:inherit;color:inherit;text-align:start;cursor:pointer}
+.hpr:last-child{border-bottom:0}
+.hpr1{display:flex;justify-content:space-between;gap:8px;font-size:16px}
+.hbar{height:8px;border-radius:4px;background:#ECE8E1;overflow:hidden}.hbar i{display:block;height:8px;background:var(--accent,#F7941D);border-radius:4px}
+.hbl{font-size:14px;color:#A3261B;font-weight:700}
