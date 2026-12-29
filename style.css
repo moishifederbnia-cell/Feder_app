@@ -902,3 +902,12 @@ html,body{overflow-x:clip}
 .ckadd{display:flex;gap:8px}.ckadd input{flex:1}
 .sblk{border-inline-start:4px solid #d64545;padding-inline-start:10px;margin-bottom:12px}
 .sblkm{display:block;color:#c62828;font-style:normal;font-weight:700;font-size:13px;margin-top:2px}
+.hchips{display:flex;gap:8px;margin:12px 0}
+.hchip{flex:1;min-height:48px;border:0;border-radius:14px;background:var(--surface,#fff);color:var(--navy,#1F2A38);font:inherit;font-size:16px;font-weight:700;text-align:start;padding:10px 14px;cursor:pointer}
+.hchip.warn{background:#FDE8E4;color:#A3261B}
+.hprj{display:flex;flex-direction:column}
+.hpr{display:flex;flex-direction:column;gap:6px;padding:12px 0;border:0;border-bottom:1px solid var(--line,#ECE8E1);background:none;font:inherit;color:inherit;text-align:start;cursor:pointer}
+.hpr:last-child{border-bottom:0}
+.hpr1{display:flex;justify-content:space-between;gap:8px;font-size:16px}
+.hbar{height:8px;border-radius:4px;background:#ECE8E1;overflow:hidden}.hbar i{display:block;height:8px;background:var(--accent,#F7941D);border-radius:4px}
+.hbl{font-size:14px;color:#A3261B;font-weight:700}

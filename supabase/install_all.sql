@@ -2859,3 +2859,6 @@ $$ declare n int; begin
 end $$;
 revoke execute on function send_weekly_summary(uuid, text) from public, anon;
 grant execute on function send_weekly_summary(uuid, text) to authenticated;
+-- v81: אדריכלית בשדה נפרד ממי המליץ (בקשת אמתי)
+alter table leads add column if not exists architect_name text;
+update leads set architect_name = source_name where architect_name is null and source = 'אדריכלית' and source_name is not null;
